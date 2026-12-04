@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sensus121 - Railway Intelligence Platform</title>
+  
+  <!-- PWA Meta -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#070b12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sensus121">
+  <meta name="description" content="Platform Pemantauan Sensus Kereta Api & Lokomotif Real-time Terpadu untuk Railfans Indonesia">
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            railway: {
+              950: '#070b12',
+              900: '#0c121d',
+              800: '#151e2e',
+              700: '#1e2b40',
+              border: '#23334c'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="./src/style.css?v=20261204-1">
+</head>
+<body class="bg-railway-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col antialiased select-none md:select-auto">
+
+  <div id="app" class="flex flex-col flex-1 h-full w-full overflow-hidden relative">
+
+    <!-- TOP NAVIGATION BAR -->
+    <header class="bg-railway-900 border-b border-railway-border px-3 py-2 sm:px-4 flex items-center justify-between z-40 shrink-0">
+      
+      <!-- Brand & Status -->
+      <div class="flex items-center space-x-3">
+        <div class="flex items-center space-x-2">
+          <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-600 to-amber-500 flex items-center justify-center font-black text-railway-950 shadow-lg shadow-cyan-950">
+            <i class="fa fa-train text-base"></i>
+          </div>
+          <div>
+            <div class="flex items-center space-x-2">
+              <span class="font-extrabold text-base tracking-wider text-white">SENSUS<span class="text-cyan-400">121</span></span>
+              <span class="text-[10px] uppercase font-bold tracking-widest px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">Core</span>
+            </div>
+            <div class="text-[10px] text-slate-400 hidden sm:block">Intelijen Kereta Api Indonesia</div>
+          </div>
+        </div>
+
+        <!-- WhatsApp Live Status Pill -->
+        <button @click="showPairModal = true" class="hidden md:flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition"
+          :class="waStatus.status === 'CONNECTED' ? 'bg-emerald-950/70 text-emerald-400 border-emerald-800 hover:bg-emerald-900' : 'bg-amber-950/70 text-amber-300 border-amber-800 hover:bg-amber-900'">
+          <span class="w-2 h-2 rounded-full" :class="waStatus.status === 'CONNECTED' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'"></span>
+          <span>WA: {{ waStatus.status === 'CONNECTED' ? 'Terhubung (' + waStatus.whitelistedCount + ' Saluran)' : 'Standby / Pasangkan' }}</span>
+        </button>
+        <a href="/" class="hidden lg:inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-medium bg-railway-800 text-slate-300 hover:text-white border border-railway-border transition" title="Kembali ke Website Sensus121">
+          <i class="fa fa-globe text-[11px] text-cyan-400"></i>
+          <span>Website</span>
+        </a>
+      </div>
+
+      <!-- Global Search & Daop Filter Bar with Live Dropdown -->
+      <div class="flex-1 max-w-xl mx-2 sm:mx-4 relative">
+        <div class="relative flex items-center">
+          <i class="fa fa-search absolute left-3 text-slate-500 text-xs"></i>
+          <input 
+            v-model="searchQuery" 
+            @focus="isSearchDropdownOpen = true"
+            @keyup.enter="handleSearchSubmit"
+            type="text" 
+            placeholder="Cari Lokomotif (CC 206..), KA (424..), atau Stasiun (GMR, YK, SGU)..."
+            class="w-full bg-railway-800 border border-railway-border text-xs rounded-lg pl-8 pr-24 py-1.5 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition"
+          />
+          <div class="absolute right-1 flex items-center space-x-1">
+            <button v-if="searchQuery" @click="searchQuery = ''; isSearchDropdownOpen = false" class="text-slate-400 hover:text-white px-1 text-xs">
+              <i class="fa fa-times-circle"></i>
+            </button>
+            <select v-model="selectedDaop" class="bg-railway-700 text-[11px] text-cyan-300 font-medium py-1 px-2 rounded border border-railway-border focus:outline-none cursor-pointer">
+              <option value="ALL">Semua Daop</option>
+              <option value="Daop 1">Daop 1 Jakarta</option>
+              <option value="Daop 2">Daop 2 Bandung</option>
+              <option value="Daop 3">Daop 3 Cirebon</option>
+              <option value="Daop 4">Daop 4 Semarang</option>
+              <option value="Daop 5">Daop 5 PWT</option>
+              <option value="Daop 6">Daop 6 YK/Solo</option>
+              <option value="Daop 7">Daop 7 Madiun</option>
+              <option value="Daop 8">Daop 8 Surabaya</option>
+              <option value="Daop 9">Daop 9 Jember</option>
+              <option value="Divre">Divre Sumatra</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Instant Live Search Dropdown -->
+        <div v-if="isSearchDropdownOpen && searchQuery.trim().length >= 2" class="search-dropdown p-2 text-xs space-y-2">
+          
+          <!-- Locomotives / Trains Section -->
+          <div v-if="instantSearchResults.locos.length > 0">
+            <div class="text-[10px] uppercase font-bold text-slate-400 px-2 py-1 tracking-wider border-b border-railway-border/60">
+              <i class="fa fa-train text-cyan-400 mr-1"></i> Lokomotif & Kereta Api Cocok ({{ instantSearchResults.locos.length }})
+            </div>
+            <div class="space-y-1 mt-1">
+              <div v-for="loco in instantSearchResults.locos" :key="loco.id" @click="selectSearchResult(loco, 'loco')" class="p-2 bg-railway-800/70 hover:bg-cyan-950/80 rounded-lg cursor-pointer transition flex items-center justify-between border border-railway-border/50">
+                <div>
+                  <div class="font-extrabold text-white text-xs flex items-center space-x-1.5">
+                    <span class="text-cyan-400">{{ loco.train_no }}</span>
+                    <span>-</span>
+                    <span>{{ loco.train_name }}</span>
+                    <span class="text-amber-400 font-mono text-[11px] bg-amber-950 px-1.5 rounded">{{ loco.loco_no }}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">
+                    <i class="fa fa-map-marker-alt text-cyan-400 mr-1"></i>{{ loco.station_name }} ({{ loco.station_code }}) • {{ loco.status }}
+                  </div>
+                </div>
+                <button class="px-2 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[10px] rounded transition flex items-center space-x-1">
+                  <i class="fa fa-location-arrow"></i>
+                  <span>Fokus</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stations Section -->
+          <div v-if="instantSearchResults.stations.length > 0">
+            <div class="text-[10px] uppercase font-bold text-slate-400 px-2 py-1 tracking-wider border-b border-railway-border/60">
+              <i class="fa fa-building text-amber-400 mr-1"></i> Stasiun Kereta Api ({{ instantSearchResults.stations.length }})
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1 mt-1">
+              <div v-for="st in instantSearchResults.stations" :key="st.code" @click="selectSearchResult(st, 'station')" class="p-2 bg-railway-800/70 hover:bg-amber-950/80 rounded-lg cursor-pointer transition flex items-center justify-between border border-railway-border/50">
+                <div>
+                  <div class="font-bold text-white text-xs">
+                    {{ st.name }} <span class="text-amber-400 font-mono font-black">({{ st.code }})</span>
+                  </div>
+                  <div class="text-[10px] text-slate-400">{{ st.city }} • {{ st.daop }}</div>
+                </div>
+                <button class="px-2 py-1 bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] rounded transition">
+                  Peta
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Web Search Option -->
+          <div class="pt-1 border-t border-railway-border">
+            <button @click="handleSearchSubmit" class="w-full text-left p-2 rounded-lg bg-railway-800 hover:bg-railway-700 text-xs text-amber-300 flex items-center justify-between transition">
+              <span class="flex items-center space-x-1.5 truncate">
+                <i class="fa fa-globe text-amber-400"></i>
+                <span>Cari <b>"{{ searchQuery }}"</b> di Railway Intelligence Web Search</span>
+              </span>
+              <i class="fa fa-arrow-right text-[10px]"></i>
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Action Nav Items -->
+      <div class="flex items-center space-x-1.5 sm:space-x-2">
+
+        <!-- Navigation Tabs -->
+        <div class="bg-railway-800 p-0.5 rounded-lg flex border border-railway-border text-xs">
+          <button @click="activeTab = 'map'" :class="activeTab === 'map' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-400 hover:text-white'" class="px-2.5 py-1 rounded transition flex items-center space-x-1">
+            <i class="fa fa-map-marked-alt text-xs"></i>
+            <span class="hidden sm:inline">Peta</span>
+          </button>
+          <button @click="activeTab = 'feed'" :class="activeTab === 'feed' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-400 hover:text-white'" class="px-2.5 py-1 rounded transition flex items-center space-x-1">
+            <i class="fa fa-rss text-xs"></i>
+            <span class="hidden sm:inline">Feed</span>
+            <span v-if="feeds.length" class="ml-1 text-[10px] px-1 bg-railway-900 rounded-full text-cyan-300 font-mono">{{ feeds.length }}</span>
+          </button>
+          <button @click="activeTab = 'stations'" :class="activeTab === 'stations' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-400 hover:text-white'" class="px-2.5 py-1 rounded transition flex items-center space-x-1">
+            <i class="fa fa-building text-xs"></i>
+            <span class="hidden sm:inline">Stasiun</span>
+          </button>
+          <!-- Web Search Tab -->
+          <button @click="activeTab = 'websearch'" :class="activeTab === 'websearch' ? 'bg-amber-600 text-white font-bold' : 'text-slate-400 hover:text-white'" class="px-2.5 py-1 rounded transition flex items-center space-x-1">
+            <i class="fa fa-globe text-xs"></i>
+            <span class="hidden sm:inline">Web Search</span>
+          </button>
+        </div>
+
+        <!-- AI Model & Quota Pill -->
+        <button @click="showSettingsModal = true" title="Model AI Groq & Kuota Bulanan" class="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-railway-800 border border-railway-border hover:border-cyan-500 text-cyan-300 transition">
+          <i class="fa fa-microchip text-[10px] text-cyan-400"></i>
+          <span>{{ activeAiModelObj.name }}</span>
+          <span class="px-1.5 py-0.2 rounded bg-railway-950 text-[10px] font-mono" :class="isAiUnlimited ? 'text-emerald-400' : (aiMonthlyUsed >= FREE_MONTHLY_AI_LIMIT ? 'text-red-400' : 'text-amber-300')">
+            {{ isAiUnlimited ? '∞' : aiMonthlyUsed + '/' + FREE_MONTHLY_AI_LIMIT + ' bln' }}
+          </span>
+        </button>
+
+        <!-- License Tier Badge -->
+        <button @click="showLicenseModal = true" class="flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition"
+          :class="license.tier === 'EXECUTIVE' ? 'bg-purple-950 text-purple-300 border-purple-600 hover:bg-purple-900 shadow-sm shadow-purple-500/50' : license.tier === 'PRIORITY' ? 'bg-amber-950 text-amber-300 border-amber-500 hover:bg-amber-900 shadow-sm shadow-amber-500/40' : license.tier === 'BUSINESS' ? 'bg-cyan-950 text-cyan-300 border-cyan-500 hover:bg-cyan-900 shadow-sm shadow-cyan-500/50' : license.tier.startsWith('SELFHOST') ? 'bg-emerald-950 text-emerald-300 border-emerald-500 hover:bg-emerald-900' : 'bg-railway-800 text-slate-400 border-railway-border hover:text-amber-300'">
+          <i class="fa fa-crown text-[10px]" :class="license.tier !== 'FREE' ? 'text-amber-400' : ''"></i>
+          <span>{{ tierDisplayName }}</span>
+        </button>
+
+        <!-- Quick Simulate Sensus Button -->
+        <button @click="showSimulateModal = true" title="Simulasi Ingest Pesan Sensus" class="p-1.5 sm:px-2.5 sm:py-1 bg-railway-800 hover:bg-railway-700 border border-railway-border rounded-lg text-xs text-amber-400 transition flex items-center space-x-1">
+          <i class="fa fa-paper-plane text-xs"></i>
+          <span class="hidden md:inline">Simulasi</span>
+        </button>
+
+        <!-- Settings Button -->
+        <button @click="showSettingsModal = true" title="Pengaturan Saluran & Parameter" class="p-1.5 bg-railway-800 hover:bg-railway-700 border border-railway-border rounded-lg text-slate-300 transition">
+          <i class="fa fa-cog text-xs"></i>
+        </button>
+
+        <!-- About & Licensing Button -->
+        <button @click="showAboutModal = true" title="Tentang & Lisensi Open Source" class="p-1.5 bg-railway-800 hover:bg-railway-700 border border-railway-border rounded-lg text-slate-300 transition">
+          <i class="fa fa-info-circle text-xs"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- FREE TIER AD BANNER (Automatically hidden upon Business / Priority / Executive / Selfhost activation) -->
+    <div v-if="isAdVisible" class="bg-gradient-to-r from-amber-950/80 via-slate-900 to-cyan-950/80 border-b border-amber-900/50 px-3 py-1.5 flex items-center justify-between text-xs z-30 shrink-0">
+      <div class="flex items-center space-x-2">
+        <span class="px-1.5 py-0.2 rounded bg-amber-500 text-slate-950 font-black text-[10px] uppercase">Iklan</span>
+        <span class="text-amber-200">🚀 Free: 12x AI/Bulan. Upgrade ke <b>Priority Class (75K/5 Bln)</b>, <b>Business</b>, <b>Executive</b>, atau <b>Selfhost</b>!</span>
+        <span class="hidden md:inline text-slate-400">GoPay: <b>{{ GOPAY_ADMIN_NUMBER }}</b></span>
+      </div>
+      <div class="flex items-center space-x-2">
+        <button @click="showLicenseModal = true" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-2.5 py-0.5 rounded text-[11px] transition shadow">
+          Upgrade Sekarang
+        </button>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT VIEW -->
+    <main class="flex-1 relative w-full h-full overflow-hidden">
+
+      <!-- VIEW 1: INTERACTIVE LIVE MAP (Guaranteed Full Container View) -->
+      <div v-show="activeTab === 'map'" class="map-wrapper">
+        <div id="map"></div>
+
+        <!-- Floating Map Controls Overlay -->
+        <div class="absolute top-3 right-3 z-[1000] flex flex-col space-y-2">
+          <!-- Toggle OpenRailwayMap Track Layer -->
+          <button @click="toggleOrmLayer" class="bg-railway-900/90 backdrop-blur border border-railway-border hover:border-cyan-500 text-xs px-3 py-1.5 rounded-lg shadow-lg flex items-center space-x-2 text-slate-200 transition">
+            <i class="fa fa-subway" :class="isOrmVisible ? 'text-cyan-400' : 'text-slate-500'"></i>
+            <span>Rel ORM: {{ isOrmVisible ? 'Aktif' : 'Mati' }}</span>
+          </button>
+
+          <!-- Toggle Signals Layer -->
+          <button @click="toggleSignalsLayer" class="bg-railway-900/90 backdrop-blur border border-railway-border hover:border-amber-500 text-xs px-3 py-1.5 rounded-lg shadow-lg flex items-center space-x-2 text-slate-200 transition">
+            <i class="fa fa-traffic-light" :class="isSignalsVisible ? 'text-amber-400' : 'text-slate-500'"></i>
+            <span>Sinyal: {{ isSignalsVisible ? 'Aktif' : 'Mati' }}</span>
+          </button>
+
+          <!-- Region Jump Buttons -->
+          <div class="bg-railway-900/90 backdrop-blur border border-railway-border rounded-lg p-1.5 shadow-lg flex flex-col space-y-1 text-[11px]">
+            <span class="text-slate-400 font-bold px-1 text-[10px] uppercase">Lompat Wilayah:</span>
+            <div class="grid grid-cols-2 gap-1">
+              <button @click="focusRegion('JAWA')" class="px-2 py-1 bg-railway-800 hover:bg-cyan-950 hover:text-cyan-300 rounded text-left transition font-semibold">Jawa</button>
+              <button @click="focusRegion('SUMATRA')" class="px-2 py-1 bg-railway-800 hover:bg-cyan-950 hover:text-cyan-300 rounded text-left transition font-semibold">Sumatra</button>
+              <button @click="focusRegion('DAOP1')" class="px-2 py-1 bg-railway-800 hover:bg-cyan-950 hover:text-cyan-300 rounded text-left transition font-semibold">Daop 1</button>
+              <button @click="focusRegion('DAOP6')" class="px-2 py-1 bg-railway-800 hover:bg-cyan-950 hover:text-cyan-300 rounded text-left transition font-semibold">Daop 6</button>
+              <button @click="focusRegion('DAOP8')" class="col-span-2 px-2 py-1 bg-railway-800 hover:bg-cyan-950 hover:text-cyan-300 rounded text-center transition font-semibold">Daop 8 Surabaya</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating Live Sensus Mini-Widget on Map -->
+        <div class="absolute bottom-4 left-4 z-[1000] w-80 max-w-[calc(100vw-2rem)] bg-railway-900/95 backdrop-blur border border-railway-border rounded-xl shadow-2xl p-3 hidden sm:block">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center space-x-2">
+              <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+              <span class="text-xs font-bold text-slate-200 uppercase tracking-wider">Feed Live Terakhir</span>
+            </div>
+            <button @click="activeTab = 'feed'" class="text-[11px] text-cyan-400 hover:underline">Lihat Semua</button>
+          </div>
+          <div class="space-y-2">
+            <div v-for="item in filteredFeeds.slice(0, 2)" :key="item.id" @click="flyToLoco(item)" class="bg-railway-800/80 hover:bg-railway-700/80 p-2 rounded-lg border border-railway-border cursor-pointer transition">
+              <div class="flex justify-between items-center text-xs">
+                <span class="font-extrabold text-cyan-400">{{ item.train_no }}</span>
+                <span class="text-[10px] text-amber-300 font-mono">{{ item.loco_no }}</span>
+              </div>
+              <div class="text-[11px] text-slate-300 truncate">{{ item.train_name }}</div>
+              <div class="flex justify-between items-center text-[10px] text-slate-400 mt-1">
+                <span><i class="fa fa-map-marker-alt text-red-400"></i> {{ item.station_name }}</span>
+                <span>{{ item.time }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: FEED LIST STREAM -->
+      <div v-show="activeTab === 'feed'" class="h-full w-full overflow-y-auto p-4 sm:p-6 bg-railway-950">
+        <div class="max-w-4xl mx-auto space-y-3 pb-12">
+          <div class="flex items-center justify-between pb-2 border-b border-railway-border">
+            <h2 class="text-base font-bold text-white flex items-center space-x-2">
+              <i class="fa fa-rss text-cyan-400"></i>
+              <span>Aliran Data Sensus WhatsApp (Live Feed)</span>
+            </h2>
+            <span class="text-xs text-slate-400">{{ filteredFeeds.length }} Laporan Tercatat</span>
+          </div>
+
+          <div v-if="filteredFeeds.length === 0" class="text-center py-16 bg-railway-900 border border-railway-border rounded-xl">
+            <i class="fa fa-satellite-dish text-4xl text-slate-600 mb-3"></i>
+            <p class="text-slate-400 text-sm">Belum ada sensus yang cocok dengan pencarian.</p>
+          </div>
+
+          <div v-for="item in filteredFeeds" :key="item.id" class="bg-railway-900 border border-railway-border hover:border-cyan-800 rounded-xl p-4 transition shadow-md">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex items-center space-x-2">
+                <span class="text-sm font-black text-cyan-400 bg-cyan-950 border border-cyan-800 px-2 py-0.5 rounded">{{ item.train_no }}</span>
+                <span class="text-xs font-bold text-amber-400 bg-amber-950 border border-amber-800 px-2 py-0.5 rounded font-mono"><i class="fa fa-train mr-1"></i>{{ item.loco_no }}</span>
+                <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-medium">{{ item.status }}</span>
+              </div>
+              <div class="text-xs text-slate-500 flex items-center space-x-3">
+                <span><i class="fa fa-clock mr-1"></i>{{ item.time }}</span>
+                <span><i class="fa fa-user mr-1"></i>{{ item.sender }}</span>
+              </div>
+            </div>
+
+            <div class="text-sm font-semibold text-white mb-1">{{ item.train_name }}</div>
+            <div class="text-xs text-slate-400 mb-3 flex items-center space-x-2">
+              <span><i class="fa fa-map-marker-alt text-cyan-400 mr-1"></i>{{ item.station_name }} ({{ item.station_code }})</span>
+              <span>•</span>
+              <span class="text-slate-500">{{ item.daop }}</span>
+            </div>
+
+            <div class="bg-railway-800/80 p-2.5 rounded-lg border border-railway-border text-xs text-slate-300 font-mono italic mb-3">
+              "{{ item.notes }}"
+            </div>
+
+            <div class="flex items-center justify-between text-xs pt-1 border-t border-railway-border/60">
+              <span class="text-[11px] text-slate-500">Sumber: <b class="text-cyan-400">{{ item.source }}</b></span>
+              <button @click="flyToLoco(item)" class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold px-3 py-1 rounded text-xs transition flex items-center space-x-1">
+                <i class="fa fa-location-arrow"></i>
+                <span>Tampilkan di Peta</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 3: STATIONS CATALOG -->
+      <div v-show="activeTab === 'stations'" class="h-full w-full overflow-y-auto p-4 sm:p-6 bg-railway-950">
+        <div class="max-w-5xl mx-auto space-y-4 pb-12">
+          <div class="flex items-center justify-between pb-2 border-b border-railway-border">
+            <h2 class="text-base font-bold text-white flex items-center space-x-2">
+              <i class="fa fa-building text-cyan-400"></i>
+              <span>Direktori Stasiun & Titik Pemantauan Daop 1 - 9 & Sumatra</span>
+            </h2>
+            <span class="text-xs text-slate-400">{{ filteredStations.length }} Stasiun</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            <div v-for="st in filteredStations" :key="st.code" class="bg-railway-900 border border-railway-border hover:border-cyan-600 p-3 rounded-xl transition flex flex-col justify-between">
+              <div>
+                <div class="flex justify-between items-center mb-1">
+                  <span class="font-bold text-white text-sm">{{ st.name }}</span>
+                  <span class="text-xs font-mono font-bold text-cyan-400 bg-cyan-950 px-2 py-0.5 rounded border border-cyan-800">{{ st.code }}</span>
+                </div>
+                <div class="text-xs text-slate-400">{{ st.city }}</div>
+                <div class="text-[11px] text-slate-500 mt-1">{{ st.daop }}</div>
+              </div>
+              <div class="mt-3 pt-2 border-t border-railway-border flex justify-between items-center text-[11px]">
+                <span class="text-slate-500 font-mono">{{ st.lat.toFixed(3) }}, {{ st.lng.toFixed(3) }}</span>
+                <button @click="flyToStation(st)" class="text-cyan-400 hover:text-cyan-300 font-bold flex items-center space-x-1">
+                  <span>Fokus di Peta</span>
+                  <i class="fa fa-arrow-right"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 4: WEB SEARCH & RAILWAY INTELLIGENCE -->
+      <div v-show="activeTab === 'websearch'" class="h-full w-full overflow-y-auto p-4 sm:p-6 bg-railway-950">
+        <div class="max-w-3xl mx-auto space-y-5 pb-12">
+          <div class="border-b border-railway-border pb-3">
+            <h2 class="text-lg font-bold text-white flex items-center space-x-2">
+              <i class="fa fa-globe text-amber-400"></i>
+              <span>Railway Intelligence Web Search</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-1">
+              Pencarian langsung spesifikasi lokomotif, sejarah armada KAI, berita sensus, jadwal Gapeka, dan arsip kereta api Indonesia.
+            </p>
+          </div>
+
+          <!-- Search Bar & Engine Selector -->
+          <div class="bg-railway-900 p-4 rounded-2xl border border-railway-border shadow-xl space-y-3">
+            <div class="flex space-x-2">
+              <div class="relative flex-1">
+                <i class="fa fa-search absolute left-3 top-3 text-slate-400 text-sm"></i>
+                <input 
+                  v-model="webSearchQuery" 
+                  @keyup.enter="executeWebSearch()" 
+                  type="text" 
+                  placeholder="Ketik kode lokomotif, nama KA, atau stasiun (contoh: CC 206 13 55, KA Argo Bromo Anggrek)..."
+                  class="w-full bg-railway-800 border border-railway-border text-sm rounded-xl pl-9 pr-3 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"
+                />
+              </div>
+              <button 
+                @click="executeWebSearch()" 
+                class="bg-amber-500 hover:bg-amber-400 text-railway-950 font-black px-5 py-2.5 rounded-xl text-sm transition flex items-center space-x-2 shadow-lg shadow-amber-950">
+                <span>Cari</span>
+                <i class="fa fa-arrow-up-right-from-square text-xs"></i>
+              </button>
+            </div>
+
+            <!-- Engine Selection Chips -->
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <span class="text-xs text-slate-400 font-semibold">Mesin Pencari:</span>
+              <button 
+                @click="webSearchEngine = 'google'" 
+                :class="webSearchEngine === 'google' ? 'bg-cyan-600 text-white font-bold' : 'bg-railway-800 text-slate-400 hover:text-white'"
+                class="px-2.5 py-1 rounded-lg text-xs border border-railway-border transition flex items-center space-x-1">
+                <i class="fab fa-google text-xs"></i>
+                <span>Google Railfan</span>
+              </button>
+              <button 
+                @click="webSearchEngine = 'wiki'" 
+                :class="webSearchEngine === 'wiki' ? 'bg-cyan-600 text-white font-bold' : 'bg-railway-800 text-slate-400 hover:text-white'"
+                class="px-2.5 py-1 rounded-lg text-xs border border-railway-border transition flex items-center space-x-1">
+                <i class="fab fa-wikipedia-w text-xs"></i>
+                <span>Wikipedia KAI</span>
+              </button>
+              <button 
+                @click="webSearchEngine = 'orm'" 
+                :class="webSearchEngine === 'orm' ? 'bg-cyan-600 text-white font-bold' : 'bg-railway-800 text-slate-400 hover:text-white'"
+                class="px-2.5 py-1 rounded-lg text-xs border border-railway-border transition flex items-center space-x-1">
+                <i class="fa fa-subway text-xs"></i>
+                <span>OpenRailwayMap</span>
+              </button>
+              <button 
+                @click="webSearchEngine = 'kai'" 
+                :class="webSearchEngine === 'kai' ? 'bg-cyan-600 text-white font-bold' : 'bg-railway-800 text-slate-400 hover:text-white'"
+                class="px-2.5 py-1 rounded-lg text-xs border border-railway-border transition flex items-center space-x-1">
+                <i class="fa fa-ticket-alt text-xs"></i>
+                <span>KAI Booking & Jadwal</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Search Chips -->
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-slate-300 uppercase tracking-wider">Topik Cepat Populer (1-Klik):</div>
+            <div class="flex flex-wrap gap-2">
+              <button @click="searchQuickTerm('CC 206 13 55 Dipo JNG')" class="px-3 py-1.5 bg-railway-900 hover:bg-railway-800 border border-railway-border hover:border-amber-400 rounded-lg text-xs text-cyan-300 font-mono transition">
+                ⚡ CC 206 13 55 (JNG)
+              </button>
+              <button @click="searchQuickTerm('CC 201 83 25 Dipo SDT')" class="px-3 py-1.5 bg-railway-900 hover:bg-railway-800 border border-railway-border hover:border-amber-400 rounded-lg text-xs text-cyan-300 font-mono transition">
+                ⚡ CC 201 83 25 (SDT)
+              </button>
+              <button @click="searchQuickTerm('CC 203 98 04 Dipo PWT')" class="px-3 py-1.5 bg-railway-900 hover:bg-railway-800 border border-railway-border hover:border-amber-400 rounded-lg text-xs text-cyan-300 font-mono transition">
+                ⚡ CC 203 98 04 (PWT)
+              </button>
+              <button @click="searchQuickTerm('KA Argo Bromo Anggrek Gapeka 2026')" class="px-3 py-1.5 bg-railway-900 hover:bg-railway-800 border border-railway-border hover:border-amber-400 rounded-lg text-xs text-white transition">
+                🚄 KA Argo Bromo Anggrek
+              </button>
+              <button @click="searchQuickTerm('KA Pandalungan Gambir Jember')" class="px-3 py-1.5 bg-railway-900 hover:bg-railway-800 border border-railway-border hover:border-amber-400 rounded-lg text-xs text-white transition">
+                🚄 KA 75 Pandalungan
+              </button>
+              <button @click="searchQuickTerm('Daftar Depo Lokomotif PT Kereta Api Indonesia')" class="px-3 py-1.5 bg-railway-900 hover:bg-railway-800 border border-railway-border hover:border-amber-400 rounded-lg text-xs text-amber-300 transition">
+                🏭 Daftar Depo Lokomotif KAI
+              </button>
+              <button @click="searchQuickTerm('Semboyan Perkeretaapian Indonesia Semboyan 35')" class="px-3 py-1.5 bg-railway-900 hover:bg-railway-800 border border-railway-border hover:border-amber-400 rounded-lg text-xs text-amber-300 transition">
+                📢 Semboyan 35 & 21
+              </button>
+            </div>
+          </div>
+
+          <!-- Search History -->
+          <div v-if="webSearchHistory.length > 0" class="bg-railway-900/60 p-4 rounded-xl border border-railway-border space-y-2">
+            <div class="text-xs font-semibold text-slate-400">Riwayat Pencarian Anda:</div>
+            <div class="flex flex-wrap gap-1.5">
+              <span v-for="h in webSearchHistory" :key="h" @click="searchQuickTerm(h)" class="px-2.5 py-1 bg-railway-800 hover:bg-railway-700 text-slate-300 rounded-lg text-xs cursor-pointer transition border border-railway-border">
+                <i class="fa fa-history mr-1 text-slate-500 text-[10px]"></i>{{ h }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- MODAL 1: WHATSAPP PAIRING & CONNECTION STATUS -->
+    <div v-if="showPairModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-railway-900 border border-railway-border rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+        <div class="flex justify-between items-center border-b border-railway-border pb-3">
+          <div class="flex items-center space-x-2">
+            <i class="fab fa-whatsapp text-emerald-400 text-xl"></i>
+            <h3 class="font-bold text-white text-base">Koneksi WhatsApp Baileys</h3>
+          </div>
+          <button @click="showPairModal = false" class="text-slate-400 hover:text-white"><i class="fa fa-times"></i></button>
+        </div>
+
+        <!-- Connection State -->
+        <div class="p-3 rounded-xl border" :class="waStatus.status === 'CONNECTED' ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300' : 'bg-railway-800 border-railway-border text-slate-300'">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="font-semibold">Status Baileys:</span>
+            <span class="font-bold uppercase px-2 py-0.5 rounded" :class="waStatus.status === 'CONNECTED' ? 'bg-emerald-900 text-emerald-300' : 'bg-slate-700 text-amber-300'">{{ waStatus.status }}</span>
+          </div>
+          <div class="text-xs text-slate-400">
+            Saluran Terpantau Otomatis: <b class="text-white">{{ waStatus.whitelistedCount }} grup/newsletter</b>
+          </div>
+        </div>
+
+        <!-- QR Code display if available -->
+        <div v-if="waStatus.qrCodeDataUrl && waStatus.status === 'QR_READY'" class="text-center py-2 bg-white rounded-xl p-3">
+          <p class="text-slate-900 text-xs font-bold mb-2">Pindai QR ini di WhatsApp Web:</p>
+          <img :src="waStatus.qrCodeDataUrl" alt="WhatsApp QR Code" class="mx-auto w-48 h-48 rounded">
+        </div>
+
+        <!-- Pairing Code Display if generated -->
+        <div v-if="waStatus.pairingCode" class="text-center bg-cyan-950 border border-cyan-800 p-4 rounded-xl">
+          <p class="text-cyan-200 text-xs font-medium mb-1">Kode Pairing WhatsApp Anda:</p>
+          <div class="font-mono text-2xl font-black text-white tracking-widest">{{ waStatus.pairingCode }}</div>
+          <p class="text-slate-400 text-[11px] mt-2">Buka WhatsApp > Perangkat Tertaut > Tautkan dengan nomor telepon, lalu masukkan kode ini.</p>
+        </div>
+
+        <!-- Request Pairing Code Input -->
+        <div v-if="waStatus.status !== 'CONNECTED'" class="space-y-2">
+          <label class="text-xs text-slate-300 font-semibold">Tautkan dengan Nomor HP (Pairing Code):</label>
+          <div class="flex space-x-2">
+            <input 
+              v-model="pairPhoneInput" 
+              type="text" 
+              placeholder="Contoh: 628123456789" 
+              class="flex-1 bg-railway-800 border border-railway-border rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+            />
+            <button 
+              @click="requestPairingCode" 
+              :disabled="isPairingLoading" 
+              class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-lg text-xs transition disabled:opacity-50">
+              {{ isPairingLoading ? 'Memproses...' : 'Dapatkan Kode' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Close button -->
+        <div class="flex space-x-2 pt-2 border-t border-railway-border">
+          <button @click="showPairModal = false" class="flex-1 bg-railway-800 hover:bg-railway-700 text-slate-300 font-semibold py-2 rounded-lg text-xs transition">
+            Tutup
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 2: LICENSE ACTIVATION, CLOUD CLASSES, PRIORITY CLASS & SELFHOST EDITION -->
+    <div v-if="showLicenseModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-railway-900 border border-railway-border rounded-2xl w-full max-w-3xl p-5 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div class="flex justify-between items-center border-b border-railway-border pb-3">
+          <div class="flex items-center space-x-2">
+            <i class="fa fa-crown text-amber-400 text-lg"></i>
+            <h3 class="font-bold text-white text-base">Lisensi, Paket Kelas & Selfhost Edition</h3>
+          </div>
+          <button @click="showLicenseModal = false" class="text-slate-400 hover:text-white"><i class="fa fa-times"></i></button>
+        </div>
+
+        <!-- Current Tier & Key Input Row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl border flex items-center justify-between"
+            :class="license.tier === 'EXECUTIVE' ? 'bg-purple-950/40 border-purple-800' : license.tier === 'PRIORITY' ? 'bg-amber-950/40 border-amber-700' : license.tier === 'BUSINESS' ? 'bg-cyan-950/40 border-cyan-800' : license.tier.startsWith('SELFHOST') ? 'bg-emerald-950/40 border-emerald-800' : 'bg-railway-800 border-railway-border'">
+            <div>
+              <div class="text-[11px] text-slate-400">Paket Akun Saat Ini:</div>
+              <div class="text-lg font-extrabold text-white flex items-center space-x-2 mt-0.5">
+                <span>{{ tierDisplayName }}</span>
+                <span v-if="license.tier !== 'FREE'" class="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-semibold">Aktif</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">
+                AI Quota: <b class="text-cyan-300">{{ isAiUnlimited ? 'Unlimited' : aiMonthlyUsed + ' / ' + FREE_MONTHLY_AI_LIMIT + ' Usage/Bln' }}</b>
+              </div>
+            </div>
+            <button v-if="license.tier !== 'FREE'" @click="resetToFree" class="text-xs text-red-400 hover:underline">
+              Ke Free
+            </button>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-railway-800/70 border border-railway-border space-y-2">
+            <label class="text-xs text-slate-300 font-semibold">Aktivasi Kode Lisensi Supabase:</label>
+            <div class="flex space-x-2">
+              <input 
+                v-model="licenseInput" 
+                type="text" 
+                placeholder="Contoh: SENSUS-PRIORITY-75K" 
+                class="flex-1 bg-railway-950 border border-railway-border rounded-lg px-3 py-1.5 text-xs font-mono uppercase text-white focus:outline-none focus:border-cyan-500"
+              />
+              <button 
+                @click="verifyAndActivateLicense" 
+                :disabled="isLicenseChecking" 
+                class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold px-3.5 py-1.5 rounded-lg text-xs transition disabled:opacity-50">
+                {{ isLicenseChecking ? 'Cek...' : 'Aktivasi' }}
+              </button>
+            </div>
+            <div v-if="licenseError" class="text-[11px] text-red-400 font-medium">{{ licenseError }}</div>
+            <div v-if="licenseSuccess" class="text-[11px] text-emerald-400 font-medium">{{ licenseSuccess }}</div>
+          </div>
+        </div>
+
+        <!-- Tabs: Cloud Classes vs Selfhost Edition -->
+        <div class="flex space-x-2 bg-railway-950 p-1 rounded-xl border border-railway-border">
+          <button @click="licenseModalTab = 'cloud'" :class="licenseModalTab === 'cloud' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-400 hover:text-white'" class="flex-1 py-2 rounded-lg text-xs transition flex items-center justify-center space-x-2">
+            <i class="fa fa-cloud"></i>
+            <span>Cloud Classes (Business, Priority 75K/5Bln, Executive)</span>
+          </button>
+          <button @click="licenseModalTab = 'selfhost'" :class="licenseModalTab === 'selfhost' ? 'bg-emerald-600 text-white font-bold' : 'text-slate-400 hover:text-white'" class="flex-1 py-2 rounded-lg text-xs transition flex items-center justify-center space-x-2">
+            <i class="fa fa-server"></i>
+            <span>Selfhost Edition (25K - 120K Lifetime)</span>
+          </button>
+        </div>
+
+        <!-- TAB 1: CLOUD CLASSES -->
+        <div v-if="licenseModalTab === 'cloud'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Free -->
+          <div class="p-4 rounded-xl bg-railway-800/60 border border-railway-border flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-white text-sm">Free Class</span>
+                <span class="text-xs font-mono font-bold text-slate-300">Rp 0</span>
+              </div>
+              <div class="text-[11px] text-amber-300 font-semibold mt-1">12 AI Usage / Bulan (GPT OSS 20B / Qwen 3.8 27B)</div>
+              <ul class="text-[11px] text-slate-400 space-y-1 mt-2">
+                <li>• 12x AI Parsing / Bulan via Groq</li>
+                <li>• Heuristic Regex Parser Tanpa Batas</li>
+                <li>• Peta Live Leaflet & OpenRailwayMap</li>
+                <li>• Menampilkan Banner Iklan Web</li>
+              </ul>
+            </div>
+            <button @click="resetToFree" class="w-full py-1.5 rounded-lg bg-railway-700 hover:bg-railway-600 text-slate-200 text-xs font-semibold transition">
+              Aktifkan Free
+            </button>
+          </div>
+
+          <!-- Business Class (ex-PRO) -->
+          <div class="p-4 rounded-xl bg-cyan-950/30 border border-cyan-700/70 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-cyan-300 text-sm">Business Class <span class="text-[10px] text-slate-400">(ex-PRO)</span></span>
+                <span class="text-xs font-mono font-bold text-cyan-300">Rp 25.000 / Bln</span>
+              </div>
+              <div class="text-[11px] text-emerald-300 font-semibold mt-1">Unlimited AI (GPT OSS 20B & Qwen 3.8 27B)</div>
+              <ul class="text-[11px] text-slate-300 space-y-1 mt-2">
+                <li>• Bebas Banner Iklan Web (Ad-Free)</li>
+                <li>• Unlimited AI Parsing via Groq</li>
+                <li>• Filter Multi-Daop & Divre Lengkap</li>
+                <li>• Real-Time Socket.io Push Feed</li>
+              </ul>
+            </div>
+            <div class="flex space-x-2">
+              <button @click="activateDemoKey('BUSINESS')" class="px-2.5 py-1.5 rounded-lg bg-cyan-900/70 hover:bg-cyan-800 text-cyan-200 text-[11px] font-mono">
+                Demo
+              </button>
+              <a :href="getGoPayOrderUrl('Business Class', 'Rp 25.000/Bulan')" target="_blank" class="flex-1 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold text-center transition">
+                Pesan via GoPay
+              </a>
+            </div>
+          </div>
+
+          <!-- Priority Class (NEW - 75K / 5 Months) -->
+          <div class="p-4 rounded-xl bg-gradient-to-br from-amber-950/50 to-railway-900 border-2 border-amber-500/80 flex flex-col justify-between space-y-3 relative">
+            <span class="absolute -top-2.5 right-3 bg-amber-500 text-railway-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">Best Value • 5 Bulan</span>
+            <div>
+              <div class="flex justify-between items-center">
+                <span class="font-extrabold text-amber-300 text-sm">Priority Class</span>
+                <span class="text-xs font-mono font-black text-amber-300">Rp 75.000 / 5 Bln</span>
+              </div>
+              <div class="text-[11px] text-emerald-300 font-semibold mt-1">Unlimited Priority AI + Banyak Fitur!</div>
+              <ul class="text-[11px] text-slate-200 space-y-1 mt-2">
+                <li>• Masa Aktif <b>5 Bulan Penuh</b> (Rp 15rb/bln)</li>
+                <li>• Unlimited Dual AI (GPT OSS 20B & Qwen 3.8 27B)</li>
+                <li>• Bebas Iklan + Layer Sinyal OpenRailwayMap</li>
+                <li>• Priority Live Stream & Notifikasi Instan</li>
+                <li>• Ekspor Log Sensus & Dukungan Prioritas Admin</li>
+              </ul>
+            </div>
+            <div class="flex space-x-2">
+              <button @click="activateDemoKey('PRIORITY')" class="px-2.5 py-1.5 rounded-lg bg-amber-900/70 hover:bg-amber-800 text-amber-200 text-[11px] font-mono">
+                Demo
+              </button>
+              <a :href="getGoPayOrderUrl('Priority Class', 'Rp 75.000/5 Bulan')" target="_blank" class="flex-1 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-railway-950 text-xs font-black text-center transition">
+                Pesan Priority (75K)
+              </a>
+            </div>
+          </div>
+
+          <!-- Executive Class (ex-VIP) -->
+          <div class="p-4 rounded-xl bg-purple-950/30 border border-purple-700/70 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-purple-300 text-sm">Executive Class <span class="text-[10px] text-slate-400">(ex-VIP)</span></span>
+                <span class="text-xs font-mono font-bold text-purple-300">Rp 50.000 / Bln</span>
+              </div>
+              <div class="text-[11px] text-emerald-300 font-semibold mt-1">Akses Eksklusif & Prioritas Penuh</div>
+              <ul class="text-[11px] text-slate-300 space-y-1 mt-2">
+                <li>• Semua Fitur Business & Priority Class</li>
+                <li>• Whitelist Saluran WhatsApp Prioritas</li>
+                <li>• Akses Awal Fitur Baru Sensus121 Core</li>
+                <li>• Lencana Eksklusif Executive Class</li>
+              </ul>
+            </div>
+            <div class="flex space-x-2">
+              <button @click="activateDemoKey('EXECUTIVE')" class="px-2.5 py-1.5 rounded-lg bg-purple-900/70 hover:bg-purple-800 text-purple-200 text-[11px] font-mono">
+                Demo
+              </button>
+              <a :href="getGoPayOrderUrl('Executive Class', 'Rp 50.000/Bulan')" target="_blank" class="flex-1 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold text-center transition">
+                Pesan via GoPay
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: SELFHOST EDITION -->
+        <div v-if="licenseModalTab === 'selfhost'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- 120K One-Time Payment -->
+          <div class="p-4 rounded-xl bg-gradient-to-br from-emerald-950/50 to-railway-900 border-2 border-emerald-500/80 flex flex-col justify-between space-y-3 relative">
+            <span class="absolute -top-2.5 right-3 bg-emerald-500 text-railway-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">One-Time Payment</span>
+            <div>
+              <div class="flex justify-between items-center">
+                <span class="font-extrabold text-emerald-300 text-sm">Selfhost Lifetime</span>
+                <span class="text-xs font-mono font-black text-emerald-300">Rp 120.000</span>
+              </div>
+              <div class="text-[11px] text-slate-300 font-semibold mt-1">Sekali Bayar (One-Time Payment)</div>
+              <ul class="text-[11px] text-slate-300 space-y-1 mt-2">
+                <li>• Lisensi Selfhost Permanen (1x Bayar)</li>
+                <li>• Full Bundle Backend Node.js + PWA Frontend</li>
+                <li>• Pakai API Key Groq & Supabase Sendiri</li>
+                <li>• Unlimited Saluran, User & AI Usage</li>
+              </ul>
+            </div>
+            <div class="flex space-x-2">
+              <button @click="activateDemoKey('SELFHOST_LIFETIME')" class="px-2.5 py-1.5 rounded-lg bg-emerald-900/70 hover:bg-emerald-800 text-emerald-200 text-[11px] font-mono">Demo</button>
+              <a :href="getGoPayOrderUrl('Selfhost One-Time Payment', 'Rp 120.000 Sekali Bayar')" target="_blank" class="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-railway-950 text-xs font-black text-center transition">
+                Beli 120K (Sekali Bayar)
+              </a>
+            </div>
+          </div>
+
+          <!-- 95K/Months Powerful Edition -->
+          <div class="p-4 rounded-xl bg-railway-800/70 border border-cyan-700/70 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-cyan-300 text-sm">Powerful Edition</span>
+                <span class="text-xs font-mono font-bold text-cyan-300">Rp 95.000 / Bln</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">High-Performance Selfhost License</div>
+              <ul class="text-[11px] text-slate-300 space-y-1 mt-2">
+                <li>• Multi-Session Baileys WhatsApp Engine</li>
+                <li>• Dual Groq AI (GPT OSS 20B & Qwen 3.8 27B)</li>
+                <li>• Auto-Sync Supabase & Priority Patch Updates</li>
+                <li>• Cocok untuk Komunitas Besar Multi-Daop</li>
+              </ul>
+            </div>
+            <div class="flex space-x-2">
+              <button @click="activateDemoKey('SELFHOST_POWERFUL')" class="px-2.5 py-1.5 rounded-lg bg-cyan-900/70 hover:bg-cyan-800 text-cyan-200 text-[11px] font-mono">Demo</button>
+              <a :href="getGoPayOrderUrl('Selfhost Powerful Edition', 'Rp 95.000/Bulan')" target="_blank" class="flex-1 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold text-center transition">
+                Langganan 95K/Bln
+              </a>
+            </div>
+          </div>
+
+          <!-- 50K/Months Standard Edition -->
+          <div class="p-4 rounded-xl bg-railway-800/70 border border-railway-border flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-white text-sm">Standard Edition</span>
+                <span class="text-xs font-mono font-bold text-amber-300">Rp 50.000 / Bln</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">Standard Selfhost License</div>
+              <ul class="text-[11px] text-slate-300 space-y-1 mt-2">
+                <li>• Single-Session Baileys WhatsApp Engine</li>
+                <li>• Groq AI Parser (GPT OSS 20B / Qwen 3.8 27B)</li>
+                <li>• Custom Channel Keywords & Domain Sendiri</li>
+                <li>• Update Rutin Bulanan</li>
+              </ul>
+            </div>
+            <div class="flex space-x-2">
+              <button @click="activateDemoKey('SELFHOST_STANDARD')" class="px-2.5 py-1.5 rounded-lg bg-railway-700 hover:bg-railway-600 text-slate-200 text-[11px] font-mono">Demo</button>
+              <a :href="getGoPayOrderUrl('Selfhost Standard Edition', 'Rp 50.000/Bulan')" target="_blank" class="flex-1 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold text-center transition">
+                Langganan 50K/Bln
+              </a>
+            </div>
+          </div>
+
+          <!-- 25K/Months Lite Edition -->
+          <div class="p-4 rounded-xl bg-railway-800/70 border border-railway-border flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex justify-between items-center">
+                <span class="font-bold text-white text-sm">Lite Edition</span>
+                <span class="text-xs font-mono font-bold text-slate-300">Rp 25.000 / Bln</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">Lightweight Personal Server</div>
+              <ul class="text-[11px] text-slate-300 space-y-1 mt-2">
+                <li>• Ringan untuk VPS Kecil / Render Free Tier</li>
+                <li>• Heuristic Parser + Dukungan Groq AI</li>
+                <li>• Cocok untuk Server Pribadi Railfan</li>
+              </ul>
+            </div>
+            <div class="flex space-x-2">
+              <button @click="activateDemoKey('SELFHOST_LITE')" class="px-2.5 py-1.5 rounded-lg bg-railway-700 hover:bg-railway-600 text-slate-200 text-[11px] font-mono">Demo</button>
+              <a :href="getGoPayOrderUrl('Selfhost Lite Edition', 'Rp 25.000/Bulan')" target="_blank" class="flex-1 py-1.5 rounded-lg bg-slate-600 hover:bg-slate-500 text-white text-xs font-bold text-center transition">
+                Langganan 25K/Bln
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- GoPay Footer Info -->
+        <div class="bg-railway-950 p-3 rounded-xl border border-railway-border flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <span class="text-slate-400">Transfer Manual GoPay:</span>
+            <b class="text-cyan-400 font-mono ml-1">{{ GOPAY_ADMIN_NUMBER }}</b>
+            <span class="text-slate-400 ml-1">(a.n. Ahmad Ilham Kurniawan)</span>
+          </div>
+          <a :href="'https://wa.me/' + GOPAY_CLEAN_PHONE + '?text=Halo%20Admin%20Sensus121,%20saya%20sudah%20transfer%20GoPay%20ke%20' + GOPAY_ADMIN_NUMBER + '%20untuk%20aktivasi%20lisensi%20Sensus121'" target="_blank" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center space-x-1.5 transition">
+            <i class="fab fa-whatsapp"></i>
+            <span>Konfirmasi Bukti Transfer</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 3: SETTINGS & CHANNEL KEYWORDS -->
+    <div v-if="showSettingsModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-railway-900 border border-railway-border rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+        <div class="flex justify-between items-center border-b border-railway-border pb-3">
+          <div class="flex items-center space-x-2">
+            <i class="fa fa-sliders-h text-cyan-400 text-base"></i>
+            <h3 class="font-bold text-white text-base">Pengaturan Saluran & Sensus</h3>
+          </div>
+          <button @click="showSettingsModal = false" class="text-slate-400 hover:text-white"><i class="fa fa-times"></i></button>
+        </div>
+
+        <!-- Keyword Management -->
+        <div class="space-y-2">
+          <label class="text-xs text-slate-300 font-semibold">Kata Kunci Filter Otomatis Saluran/Grup WhatsApp:</label>
+          <div class="flex flex-wrap gap-1.5 py-2">
+            <span v-for="kw in waStatus.keywords" :key="kw" class="bg-railway-800 text-cyan-300 border border-railway-border px-2 py-1 rounded-lg text-xs flex items-center space-x-1">
+              <span>{{ kw }}</span>
+              <button @click="removeKeyword(kw)" class="text-slate-400 hover:text-red-400 ml-1"><i class="fa fa-times text-[10px]"></i></button>
+            </span>
+          </div>
+
+          <div class="flex space-x-2 mt-2">
+            <input 
+              v-model="newKeywordInput" 
+              @keyup.enter="addKeyword" 
+              type="text" 
+              placeholder="Tambah kata kunci (misal: 'semboyan', 'dhoho')" 
+              class="flex-1 bg-railway-800 border border-railway-border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+            />
+            <button @click="addKeyword" class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition">
+              Tambah
+            </button>
+          </div>
+        </div>
+
+        <!-- AI Model Selector & Monthly Quota -->
+        <div class="space-y-2 pt-3 border-t border-railway-border">
+          <div class="flex justify-between items-center">
+            <label class="text-xs text-slate-300 font-semibold">Model AI Parser (Groq):</label>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-railway-800 border border-railway-border" :class="isAiUnlimited ? 'text-emerald-400' : 'text-amber-300'">
+              {{ isAiUnlimited ? 'Unlimited AI' : aiMonthlyUsed + ' / ' + FREE_MONTHLY_AI_LIMIT + ' Usage/Bulan' }}
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button v-for="m in aiModels" :key="m.key" @click="selectAiModel(m.key)"
+              :class="selectedAiModelKey === m.key ? 'bg-cyan-950 border-cyan-500 text-cyan-200' : 'bg-railway-800 border-railway-border text-slate-400 hover:text-white'"
+              class="p-2 rounded-lg border text-left transition">
+              <div class="font-bold text-xs">{{ m.name }}</div>
+              <div class="text-[10px] opacity-80">{{ m.provider }} • {{ m.description }}</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Layer & System Preferences -->
+        <div class="space-y-3 pt-3 border-t border-railway-border text-xs">
+          <div class="flex justify-between items-center">
+            <span class="text-slate-300">Jalur Rel OpenRailwayMap</span>
+            <input type="checkbox" v-model="isOrmVisible" @change="toggleOrmLayer" class="rounded accent-cyan-500 w-4 h-4 cursor-pointer">
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-300">Sinyal OpenRailwayMap</span>
+            <input type="checkbox" v-model="isSignalsVisible" @change="toggleSignalsLayer" class="rounded accent-amber-500 w-4 h-4 cursor-pointer">
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-300">Gaya Peta Dasar</span>
+            <div class="flex space-x-2">
+              <button @click="setBaseMap('dark')" :class="activeBaseMap === 'dark' ? 'bg-cyan-600 text-white' : 'bg-railway-800 text-slate-400'" class="px-2 py-1 rounded text-[11px] font-semibold">Dark</button>
+              <button @click="setBaseMap('osm')" :class="activeBaseMap === 'osm' ? 'bg-cyan-600 text-white' : 'bg-railway-800 text-slate-400'" class="px-2 py-1 rounded text-[11px] font-semibold">OSM</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 4: ABOUT & MANDATORY OPEN SOURCE LICENSING -->
+    <div v-if="showAboutModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-railway-900 border border-railway-border rounded-2xl w-full max-w-lg p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div class="flex justify-between items-center border-b border-railway-border pb-3">
+          <div class="flex items-center space-x-2">
+            <i class="fa fa-info-circle text-cyan-400 text-base"></i>
+            <h3 class="font-bold text-white text-base">Tentang Sensus121 & Lisensi</h3>
+          </div>
+          <button @click="showAboutModal = false" class="text-slate-400 hover:text-white"><i class="fa fa-times"></i></button>
+        </div>
+
+        <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+          <p>
+            <b class="text-white">Sensus121</b> adalah platform intelijen dan pemantauan pergerakan lokomotif serta kereta api di Indonesia secara real-time. Dirancang khusus untuk komunitas Railfans, mengintegrasikan otomasi WhatsApp multi-device (Baileys) dan pemrosesan entitas berbasis AI.
+          </p>
+
+          <div class="bg-railway-950 p-3 rounded-xl border border-railway-border">
+            <div class="font-bold text-white text-xs mb-1">Pemberitahuan Hak Cipta & Kepemilikan Aplikasi</div>
+            <div class="text-slate-400 text-[11px]">
+              Hak Cipta Inti Aplikasi Dilindungi Undang-Undang.<br>
+              <b>Copyright © Ahmad Ilham Kurniawan 2026. All rights reserved.</b><br>
+              Kontak Admin: <b>{{ GOPAY_ADMIN_NUMBER }}</b>
+            </div>
+          </div>
+
+          <!-- Open-Source Dependencies Attribution -->
+          <div>
+            <h4 class="font-bold text-white text-xs mb-2 uppercase tracking-wider text-cyan-400">Atribusi Komponen Open-Source:</h4>
+            <div class="space-y-2">
+              <div class="p-2.5 bg-railway-800 rounded-lg border border-railway-border">
+                <div class="flex justify-between font-bold text-white">
+                  <span>Leaflet.js</span>
+                  <span class="text-amber-400">BSD 2-Clause License</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Pustaka peta interaktif ramah seluler. Hak Cipta (c) Volodymyr Agafonkin.</div>
+              </div>
+
+              <div class="p-2.5 bg-railway-800 rounded-lg border border-railway-border">
+                <div class="flex justify-between font-bold text-white">
+                  <span>Tailwind CSS</span>
+                  <span class="text-amber-400">MIT License</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Framework CSS utility-first. Hak Cipta (c) Tailwind Labs Inc.</div>
+              </div>
+
+              <div class="p-2.5 bg-railway-800 rounded-lg border border-railway-border">
+                <div class="flex justify-between font-bold text-white">
+                  <span>Baileys (WhiskeySockets)</span>
+                  <span class="text-amber-400">Mozilla Public License 2.0 (MPL-2.0)</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Pustaka otomasi soket multi-device WhatsApp Web.</div>
+              </div>
+
+              <div class="p-2.5 bg-railway-800 rounded-lg border border-railway-border">
+                <div class="flex justify-between font-bold text-white">
+                  <span>Vue.js 3</span>
+                  <span class="text-amber-400">MIT License</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Framework JavaScript reaktif progresif. Hak Cipta (c) Evan You.</div>
+              </div>
+
+              <div class="p-2.5 bg-railway-800 rounded-lg border border-railway-border">
+                <div class="flex justify-between font-bold text-white">
+                  <span>OpenRailwayMap & OpenStreetMap</span>
+                  <span class="text-amber-400">ODbL / CC-BY-SA 2.0</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Data jalur rel kereta api dan kartografi spasial terbuka.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 5: TEST / SIMULATION INGEST SENSUS -->
+    <div v-if="showSimulateModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div class="bg-railway-900 border border-railway-border rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+        <div class="flex justify-between items-center border-b border-railway-border pb-3">
+          <div class="flex items-center space-x-2">
+            <i class="fa fa-paper-plane text-amber-400 text-base"></i>
+            <h3 class="font-bold text-white text-base">Simulasi Ingest Pesan Sensus</h3>
+          </div>
+          <button @click="showSimulateModal = false" class="text-slate-400 hover:text-white"><i class="fa fa-times"></i></button>
+        </div>
+
+        <p class="text-xs text-slate-400">
+          Uji langsung AI/Heuristic parser dan animasi pemetaan Leaflet secara instan.
+        </p>
+
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs text-slate-300 font-semibold mb-1 block">Teks Pesan WhatsApp Sensus:</label>
+            <textarea 
+              v-model="simulateText" 
+              rows="3" 
+              class="w-full bg-railway-800 border border-railway-border rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-cyan-500 font-mono"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="text-xs text-slate-300 font-semibold mb-1 block">Nama Pengirim:</label>
+            <input 
+              v-model="simulateSender" 
+              type="text" 
+              class="w-full bg-railway-800 border border-railway-border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+
+          <!-- Quick Templates -->
+          <div class="space-y-1">
+            <span class="text-[11px] text-slate-400">Pilih Contoh Cepat:</span>
+            <div class="flex flex-col space-y-1 text-[11px]">
+              <button @click="simulateText = 'KA 1 Argo Bromo Anggrek dinas CC 206 13 55 masuk JNG jalur 3 jam 19.30 tepat'" class="text-left text-cyan-400 hover:underline">
+                • KA 1 Argo Bromo Anggrek (CC 206 13 55 @ Jatinegara)
+              </button>
+              <button @click="simulateText = 'KA 424 Commuter Line Dhoho bawa CC 201 83 25 Ls Stasiun Krian jam 14.15 aman'" class="text-left text-cyan-400 hover:underline">
+                • KA 424 Dhoho (CC 201 83 25 @ Krian)
+              </button>
+              <button @click="simulateText = 'CC 203 98 04 dinas KA 75 Pandalungan lepas Stasiun Gambir (GMR) tepat waktu'" class="text-left text-cyan-400 hover:underline">
+                • KA 75 Pandalungan (CC 203 98 04 @ Gambir)
+              </button>
+            </div>
+          </div>
+
+          <button 
+            @click="sendSimulatedFeed" 
+            :disabled="isSimulating" 
+            class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 rounded-lg text-xs transition disabled:opacity-50 flex items-center justify-center space-x-2">
+            <i class="fa fa-play"></i>
+            <span>{{ isSimulating ? 'Memproses Entitas...' : 'Kirim & Plot ke Peta' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Dependencies CDNs -->
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Socket.io Client -->
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <!-- Vue 3 CDN -->
+  <script src="https://unpkg.com/vue@3.4.21/dist/vue.global.prod.js"></script>
+  <!-- Embedded Stations Data (Non-module compatibility for file:// and http://) -->
+  <script src="./src/stationsData.js?v=20261204-1"></script>
+  <!-- Application Script -->
+  <script src="./src/app.js?v=20261204-1"></script>
+</body>
+</html>

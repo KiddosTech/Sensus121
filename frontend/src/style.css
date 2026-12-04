@@ -1,0 +1,148 @@
+/**
+ * Sensus121 Custom Styles
+ * Dark Themed Railway Palette: "railway-950" (#070b12), neon train accents
+ * Copyright © Ahmad Ilham Kurniawan 2026. All rights reserved.
+ */
+
+:root {
+  --color-railway-950: #070b12;
+  --color-railway-900: #0c121d;
+  --color-railway-800: #151e2e;
+  --color-railway-700: #1e2b40;
+  --color-railway-border: #23334c;
+  --color-cyan-glow: #06b6d4;
+  --color-amber-glow: #f59e0b;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--color-railway-950);
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  overflow: hidden;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #090e18;
+}
+::-webkit-scrollbar-thumb {
+  background: #23334c;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3b82f6;
+}
+
+/* Leaflet Map Styling - Absolute full container guarantee */
+.map-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#map {
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100% !important;
+  height: 100% !important;
+  background: #090e18;
+  z-index: 10;
+}
+
+/* Custom animated locomotive marker */
+.loco-marker-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.loco-marker-pulse {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(6, 182, 212, 0.45);
+  animation: pulse-ring 2s infinite ease-out;
+}
+
+.loco-marker-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #06b6d4;
+  color: #070b12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 14px rgba(6, 182, 212, 0.9);
+  z-index: 2;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.5);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+/* Station pin */
+.station-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Leaflet Popup Styling */
+.leaflet-popup-content-wrapper {
+  background-color: #0c121d !important;
+  color: #e2e8f0 !important;
+  border: 1px solid #23334c !important;
+  border-radius: 12px !important;
+  box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.8) !important;
+  padding: 4px !important;
+}
+
+.leaflet-popup-tip {
+  background-color: #0c121d !important;
+  border: 1px solid #23334c !important;
+}
+
+/* Floating Search Dropdown */
+.search-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 6px;
+  background: #0c121d;
+  border: 1px solid #23334c;
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.85);
+  max-height: 420px;
+  overflow-y: auto;
+  z-index: 1100;
+}

@@ -1,0 +1,7 @@
+# Cloudflare Pages Configuration for Sensus121 PWA
+[build]
+command = ""
+publish = "frontend"
+
+[build.environment]
+NODE_VERSION = "20"

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sensus121 — Indonesian Railway Intelligence &amp; Locomotive Radar</title>
+  <meta name="description" content="Real-time Indonesian railway intelligence, Baileys WhatsApp sensus parser, OpenRailwayMap radar, automatic PWA install, and Supabase licensing.">
+
+  <!-- PWA Meta -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0f1f10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sensus121">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+
+  <!-- Early PWA Install & Service Worker Capture -->
+  <script>
+    window.__sensusDeferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__sensusDeferredPrompt = e;
+    });
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    }
+  </script>
+
+  <!-- Clash Grotesk Fontshare -->
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
+  <link href="https://api.fontshare.com/v2/css?f[]=clash-grotesk@400,500&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="/src/website.css">
+</head>
+<body>
+
+  <!-- Top Navigation -->
+  <header class="site-header">
+    <div class="wrap nav-row">
+      <a href="/" class="wordmark">
+        <span class="wordmark-mark" aria-hidden="true"></span>
+        <span>Sensus121</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#download" data-i18n="nav.download">Download PWA</a>
+        <a href="#how-it-works" data-i18n="nav.how">How it works</a>
+        <a href="#pricing" data-i18n="nav.pricing">Pricing</a>
+        <a href="#license" data-i18n="nav.license">License Key</a>
+        <a href="#faq" data-i18n="nav.faq">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <label for="lang-select" class="sr-only">Language</label>
+        <select id="lang-select" class="lang-select" aria-label="Language selector">
+          <option value="en">EN</option>
+          <option value="id">ID</option>
+          <option value="system">System</option>
+        </select>
+        <a href="/app.html" class="btn btn-outline" data-i18n="nav.openRadar">Open Radar</a>
+        <button type="button" class="btn btn-accent" data-pwa-install data-i18n="nav.installPwa">Install PWA</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. HERO: Live Product Performs -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <h1 class="hero-title">
+          <span class="reveal-line"><span data-i18n="hero.title1">Live Indonesian</span></span>
+          <span class="reveal-line"><span data-i18n="hero.title2">railway intelligence</span></span>
+        </h1>
+
+        <div class="hero-sub-row">
+          <p class="hero-lead" data-i18n="hero.lead">
+            WhatsApp sensus reports parsed in real time by Groq AI and mapped across Daop and Divre in one installable PWA.
+          </p>
+          <div class="hero-cta-group">
+            <button type="button" class="btn btn-accent" data-pwa-install data-i18n="hero.installBtn">Install PWA</button>
+            <a href="/app.html" class="btn btn-outline" data-i18n="hero.launchBtn">Launch Live Radar</a>
+          </div>
+        </div>
+
+        <!-- Live Interactive Parser Fragment -->
+        <div class="stage-flat">
+          <div data-ui>
+            <div class="ui-topbar">
+              <div class="ui-status">
+                <span class="ui-dot" aria-hidden="true"></span>
+                <span id="parse-engine" data-i18n="parser.ready">LIVE SENSUS PARSER · TRY IT</span>
+              </div>
+              <span style="color:#9aa39a;font-size:13px;">Groq GPT OSS 20B / Qwen 3.8 27B + Regex</span>
+            </div>
+            <div class="ui-body">
+              <div class="ui-chips">
+                <button type="button" class="ui-chip active" data-sample="KA 12 Argo Bromo Anggrek CC 206 13 55 CN passing Cirebon Prujakan Station Daop 3">KA 12 Argo Bromo</button>
+                <button type="button" class="ui-chip" data-sample="KA 6 Argo Wilis CC 206 13 18 BD departing Bandung Station Daop 2">KA 6 Argo Wilis</button>
+                <button type="button" class="ui-chip" data-sample="KA 105 Gaya Baru Malam Selatan CC 201 83 25 PWT entering Yogyakarta Station Daop 6">KA 105 GBMS</button>
+              </div>
+              <div class="ui-input-row">
+                <label for="parser-input" class="sr-only">WhatsApp sensus message</label>
+                <input id="parser-input" class="ui-input" type="text" value="KA 12 Argo Bromo Anggrek CC 206 13 55 CN passing Cirebon Prujakan Station Daop 3">
+                <button id="parser-submit" type="button" class="btn btn-accent" data-i18n="parser.btn">Parse Sensus</button>
+              </div>
+              <div class="ui-parse-grid">
+                <div>
+                  <div class="ui-metric-label" data-i18n="parser.trainNo">Train No</div>
+                  <div id="parse-train" class="ui-metric-val">KA 12</div>
+                </div>
+                <div>
+                  <div class="ui-metric-label" data-i18n="parser.locomotive">Locomotive</div>
+                  <div id="parse-loco" class="ui-metric-val">CC 206 13 55</div>
+                </div>
+                <div>
+                  <div class="ui-metric-label" data-i18n="parser.station">Station</div>
+                  <div id="parse-station" class="ui-metric-val">Cirebon Prujakan</div>
+                </div>
+                <div>
+                  <div class="ui-metric-label" data-i18n="parser.region">Region</div>
+                  <div id="parse-daop" class="ui-metric-val">Daop 3</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. DOWNLOAD: Automatic PWA Installer for Phone & PC -->
+    <section id="download" class="section section-black reveal-on-scroll">
+      <div class="wrap split-5-7">
+        <div>
+          <h2 class="section-heading" data-i18n="download.heading">Install once on Phone or PC</h2>
+          <p class="muted-text" style="font-size:var(--step-body);max-width:38ch;" data-i18n="download.desc">
+            Sensus121 installs directly from your browser as a standalone Progressive Web App with offline caching and instant Socket.io updates.
+          </p>
+          <ul class="pwa-checklist">
+            <li><span class="pwa-bullet"></span><span data-i18n="download.item1">Automatic OS install prompt on Android &amp; Desktop</span></li>
+            <li><span class="pwa-bullet"></span><span data-i18n="download.item2">Full-screen dark radar without browser bars</span></li>
+            <li><span class="pwa-bullet"></span><span data-i18n="download.item3">Network-First Service Worker purges stale caches</span></li>
+          </ul>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <button type="button" class="btn btn-accent" data-pwa-install data-i18n="download.installBtn">Install Sensus121 PWA</button>
+            <a href="/app.html" class="btn btn-outline" data-i18n="download.browserBtn">Open in Browser</a>
+          </div>
+        </div>
+
+        <div class="stage-flat" style="background-color:#111d12;">
+          <div data-ui>
+            <div class="ui-topbar">
+              <div class="ui-status">
+                <span class="ui-dot" aria-hidden="true"></span>
+                <span data-i18n="download.uiTitle">PWA INSTALLER · READY</span>
+              </div>
+              <span style="color:#9aa39a;font-size:13px;">manifest.json + sw.js</span>
+            </div>
+            <div class="ui-body">
+              <div class="pwa-platform-tabs">
+                <button type="button" class="pwa-tab active" data-platform="desktop">Windows / macOS</button>
+                <button type="button" class="pwa-tab" data-platform="android">Android</button>
+                <button type="button" class="pwa-tab" data-platform="ios">iPhone / iPad</button>
+              </div>
+              <p id="pwa-platform-guide" style="margin:0 0 16px;color:#d6e4d6;font-size:15px;">
+                Click "Install Sensus121 PWA" for automatic standalone installation on your device.
+              </p>
+              <div style="background-color:#070d08;border:1px solid #223824;border-radius:6px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                <div>
+                  <div style="font-size:13px;color:#9aa39a;" data-i18n="download.stateLabel">Detected Install State</div>
+                  <div id="pwa-status-text" style="font-size:15px;font-weight:500;color:#ffffff;" data-i18n="download.checking">Checking browser PWA support...</div>
+                </div>
+                <button type="button" class="btn btn-accent" data-pwa-install style="min-height:38px;" data-i18n="download.shortBtn">Install</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. HOW IT WORKS: Pinned Fragment, Changing State -->
+    <section id="how-it-works" class="section reveal-on-scroll">
+      <div class="wrap how-grid">
+        <div>
+          <h2 class="section-heading" data-i18n="how.heading">How Sensus121 works</h2>
+          <div class="how-steps" id="how-steps"></div>
+        </div>
+
+        <div class="how-sticky">
+          <div class="stage-flat">
+            <div data-ui>
+              <div class="ui-topbar">
+                <div class="ui-status">
+                  <span class="ui-dot" aria-hidden="true"></span>
+                  <span id="how-ui-badge">WA ENGINE · CONNECTED</span>
+                </div>
+                <span style="color:#9aa39a;font-size:13px;">Sensus121 Core</span>
+              </div>
+              <div class="ui-body" id="how-ui-rows"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. PRICING: Cloud Classes & Selfhost Editions -->
+    <section id="pricing" class="section section-white reveal-on-scroll">
+      <div class="wrap">
+        <div class="pricing-header">
+          <div>
+            <h2 class="section-heading" data-i18n="pricing.heading">Classes and Selfhost pricing</h2>
+            <p class="muted-text" style="margin:0;font-size:var(--step-body);max-width:46ch;" data-i18n="pricing.desc">
+              Choose a managed Cloud Class or deploy your own Selfhost Edition. Activate instantly via GoPay and Supabase.
+            </p>
+          </div>
+          <div class="pricing-switcher" role="tablist" aria-label="Pricing categories">
+            <button type="button" class="pricing-switch-btn active" data-group="cloud" data-i18n="pricing.tabCloud">Cloud Classes</button>
+            <button type="button" class="pricing-switch-btn" data-group="selfhost" data-i18n="pricing.tabSelfhost">Selfhost Editions</button>
+          </div>
+        </div>
+
+        <div id="plans-grid" class="plans-grid"></div>
+      </div>
+    </section>
+
+    <!-- 5. LICENSE KEY VERIFIER: Supabase Live Check -->
+    <section id="license" class="section reveal-on-scroll">
+      <div class="wrap split-5-7">
+        <div>
+          <h2 class="section-heading" data-i18n="license.heading">Verify your Supabase license</h2>
+          <p class="muted-text" style="font-size:var(--step-body);max-width:40ch;" data-i18n="license.desc">
+            Cloud Classes and Selfhost Editions are validated directly against the Supabase sensus_licenses table. Test a demo key or check your active license.
+          </p>
+        </div>
+
+        <div class="stage-flat">
+          <div data-ui>
+            <div class="ui-topbar">
+              <div class="ui-status">
+                <span class="ui-dot" aria-hidden="true"></span>
+                <span>SUPABASE · SENSUS_LICENSES</span>
+              </div>
+              <span style="color:#9aa39a;font-size:13px;">POST /api/license/verify</span>
+            </div>
+            <div class="ui-body">
+              <div class="ui-chips">
+                <button type="button" class="ui-chip" data-license="SENSUS-DEMO-BUSINESS" data-i18n="license.demoBusiness">Business Demo</button>
+                <button type="button" class="ui-chip" data-license="SENSUS-PRIORITY-75K" data-i18n="license.demoPriority">Priority 5-Mo</button>
+                <button type="button" class="ui-chip" data-license="SENSUS-DEMO-EXECUTIVE" data-i18n="license.demoExecutive">Executive Demo</button>
+                <button type="button" class="ui-chip" data-license="SENSUS-SELFHOST-120K" data-i18n="license.demoSelfhost">Selfhost Lifetime</button>
+              </div>
+              <div class="ui-input-row">
+                <label for="license-input" class="sr-only">License Key</label>
+                <input id="license-input" class="ui-input" type="text" placeholder="SENSUS-PRIORITY-75K">
+                <button id="license-verify-btn" type="button" class="btn btn-accent" data-i18n="license.verifyBtn">Verify Key</button>
+              </div>
+              <div id="license-result" style="background-color:#070d08;border:1px solid #223824;border-radius:6px;padding:14px;color:#9aa39a;" data-i18n="license.placeholder">
+                Select a sample key or enter your Supabase license key above.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. FAQ: Question Index, One Answer -->
+    <section id="faq" class="section section-black reveal-on-scroll">
+      <div class="wrap faq-grid">
+        <div>
+          <h2 class="section-heading" style="font-size:var(--step-lead);margin-bottom:24px;" data-i18n="faq.heading">Common questions</h2>
+          <div class="faq-list" id="faq-list"></div>
+        </div>
+        <div id="faq-answer" class="faq-answer-pane"></div>
+      </div>
+    </section>
+
+    <!-- 7. CTA: First Step, Already Open -->
+    <section id="cta" class="section section-lime">
+      <div class="wrap cta-grid">
+        <div>
+          <h2 class="cta-display"><span data-i18n="cta.title1">Track every</span><br><span data-i18n="cta.title2">locomotive</span></h2>
+          <p style="margin:0;font-size:var(--step-body);max-width:36ch;" data-i18n="cta.desc">
+            Open the live Indonesian railway radar right now, or enter your license key to unlock Business, Priority, or Executive Class.
+          </p>
+        </div>
+
+        <div data-ui style="padding:24px;box-shadow:0 20px 50px rgba(15,31,16,0.28);">
+          <div style="font-size:18px;font-weight:500;color:#ffffff;margin-bottom:6px;" data-i18n="cta.boxTitle">Launch Sensus121 Radar</div>
+          <div style="font-size:14px;color:#9aa39a;margin-bottom:16px;" data-i18n="cta.boxDesc">Optional: paste your Supabase license key before opening.</div>
+          <label for="cta-license-input" class="sr-only">Optional License Key</label>
+          <input id="cta-license-input" class="ui-input" type="text" placeholder="SENSUS-PRIORITY-75K (optional)" data-i18n-placeholder="cta.inputPlaceholder" style="width:100%;margin-bottom:14px;">
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button id="cta-launch-btn" type="button" class="btn btn-accent" style="flex:1;" data-i18n="cta.launchBtn">Open Live Radar</button>
+            <button type="button" class="btn btn-outline" data-pwa-install data-i18n="cta.installBtn">Install PWA</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 8. FOOTER: Single Quiet Line -->
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <div data-i18n="footer.brand">Sensus121 — Indonesian Railway Intelligence</div>
+      <div class="footer-links">
+        <a href="#download" data-i18n="footer.download">Download</a>
+        <a href="#pricing" data-i18n="footer.pricing">Pricing</a>
+        <a href="#license" data-i18n="footer.license">License</a>
+        <a href="/app.html" data-i18n="footer.radar">Live Radar</a>
+      </div>
+      <div class="footer-right">&copy; 2026 Ahmad Ilham Kurniawan</div>
+    </div>
+  </footer>
+
+  <!-- In-page PWA Install Modal (shown when native prompt is unavailable/deferred) -->
+  <div id="pwa-modal" class="pwa-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pwa-modal-title">
+    <div data-ui class="pwa-modal-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">
+        <div id="pwa-modal-title" style="font-size:18px;font-weight:500;color:#ffffff;" data-i18n="pwaModal.title">Install Sensus121 PWA</div>
+        <button id="pwa-modal-close" type="button" style="background:transparent;border:0;color:#9aa39a;font-size:18px;cursor:pointer;" aria-label="Close">&times;</button>
+      </div>
+      <p id="pwa-modal-body" style="margin:0 0 16px;color:#d6e4d6;font-size:14px;line-height:1.5;"></p>
+      <div id="pwa-modal-diag" style="background-color:#070d08;border:1px solid #223824;border-radius:6px;padding:12px;margin-bottom:16px;font-size:13px;color:#9aa39a;display:grid;gap:6px;"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a href="/app.html" class="btn btn-accent" style="flex:1;" data-i18n="pwaModal.launchBtn">Launch Web App Now</a>
+        <button id="pwa-modal-ok" type="button" class="btn btn-outline" data-i18n="pwaModal.closeBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/src/website.js"></script>
+</body>
+</html>

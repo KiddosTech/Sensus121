@@ -1,0 +1,313 @@
+/**
+ * AI-Driven Railway Intelligence Parser
+ * Integrates Groq API (GPT OSS 20B & Qwen 3.8 27B), Hugging Face Inference API,
+ * Monthly Free-Tier Quota Enforcement (12 Usage/Month),
+ * and high-accuracy heuristic rule parser for Indonesian railway syntax.
+ * Copyright © Ahmad Ilham Kurniawan 2026. All rights reserved.
+ */
+
+import { Groq } from 'groq-sdk';
+import { findStation } from './data/indonesianStations.js';
+import dotenv from 'dotenv';
+dotenv.config();
+
+export const FREE_MONTHLY_AI_LIMIT = 12;
+
+export const AI_MODELS = {
+  'gpt-oss-20b': {
+    key: 'gpt-oss-20b',
+    id: 'openai/gpt-oss-20b',
+    name: 'GPT OSS 20B',
+    provider: 'Groq',
+    description: 'Fast open-weights 20B reasoning model via Groq'
+  },
+  'qwen-3.8-27b': {
+    key: 'qwen-3.8-27b',
+    id: 'qwen-3.8-27b',
+    name: 'Qwen 3.8 27B',
+    provider: 'Groq',
+    description: 'High-accuracy multilingual 27B model via Groq'
+  }
+};
+
+let selectedModelKey = process.env.GROQ_MODEL_KEY && AI_MODELS[process.env.GROQ_MODEL_KEY]
+  ? process.env.GROQ_MODEL_KEY
+  : 'gpt-oss-20b';
+
+// In-memory monthly AI usage tracker: Map<`${clientKey}:${YYYY-MM}`, number>
+const monthlyUsageMap = new Map();
+
+function getCurrentMonthKey() {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function getAvailableAiModels() {
+  return Object.values(AI_MODELS);
+}
+
+export function getSelectedAiModel() {
+  return AI_MODELS[selectedModelKey] || AI_MODELS['gpt-oss-20b'];
+}
+
+export function setSelectedAiModel(modelKey) {
+  if (!AI_MODELS[modelKey]) {
+    throw new Error(`Model AI tidak dikenal: ${modelKey}. Pilihan: ${Object.keys(AI_MODELS).join(', ')}`);
+  }
+  selectedModelKey = modelKey;
+  return AI_MODELS[selectedModelKey];
+}
+
+export function isPaidOrSelfhostTier(tier) {
+  if (!tier) return false;
+  const t = tier.toUpperCase();
+  return t !== 'FREE';
+}
+
+export function getAiUsageStatus(clientKey = 'default-free', tier = 'FREE') {
+  const month = getCurrentMonthKey();
+  const storageKey = `${clientKey}:${month}`;
+  const used = monthlyUsageMap.get(storageKey) || 0;
+  const unlimited = isPaidOrSelfhostTier(tier);
+  const limit = unlimited ? null : FREE_MONTHLY_AI_LIMIT;
+  const remaining = unlimited ? null : Math.max(0, FREE_MONTHLY_AI_LIMIT - used);
+
+  return {
+    month,
+    tier: (tier || 'FREE').toUpperCase(),
+    used,
+    limit,
+    remaining,
+    unlimited,
+    quotaExceeded: !unlimited && used >= FREE_MONTHLY_AI_LIMIT,
+    selectedModel: getSelectedAiModel()
+  };
+}
+
+export function consumeAiUsage(clientKey = 'default-free', tier = 'FREE') {
+  const status = getAiUsageStatus(clientKey, tier);
+  if (status.quotaExceeded) {
+    return { allowed: false, ...status };
+  }
+  const month = getCurrentMonthKey();
+  const storageKey = `${clientKey}:${month}`;
+  const nextUsed = status.used + 1;
+  monthlyUsageMap.set(storageKey, nextUsed);
+  return {
+    allowed: true,
+    ...getAiUsageStatus(clientKey, tier)
+  };
+}
+
+let groqClient = null;
+if (process.env.GROQ_API_KEY) {
+  try {
+    groqClient = new Groq({ apiKey: process.env.GROQ_API_KEY });
+    console.log('[AI-Parser] Groq client initialized.');
+  } catch (e) {
+    console.warn('[AI-Parser] Failed to init Groq:', e.message);
+  }
+}
+
+/**
+ * Heuristic fallback parser designed specifically for Indonesian WhatsApp railfan group formats:
+ * Examples:
+ * "Sensus Daop 8: KA 424 Commuter Line Dhoho bawa CC 201 83 25 Ls Stasiun Krian jam 14.15"
+ * "KA 75 Pandalungan (CC 203 98 04) lepas Stasiun Gambir (GMR) tepat"
+ * "CC 206 13 55 dinas KA 1 Argo Bromo Anggrek masuk JNG jalur 3"
+ */
+export function parseWithHeuristics(rawText) {
+  if (!rawText || typeof rawText !== 'string') return null;
+
+  const text = rawText.trim();
+
+  // 1. Extract Locomotive Code
+  const locoRegex = /\b(CC\s*(?:201|202|203|204|205|206|300)\s*(?:\d{2}\s*\d{2}|\d{2})?|BB\s*(?:200|201|202|203|204|300|301|302|303|304|305|306)\s*(?:\d{2}\s*\d{2}|\d{2})?|KRL|KRDE|KRD|KCIC\s*400AF)\b/i;
+  const locoMatch = text.match(locoRegex);
+  const locomotive = locoMatch ? locoMatch[0].toUpperCase().replace(/\s+/g, ' ') : null;
+
+  // 2. Extract Train Number and Name
+  const kaNumberRegex = /\b(?:KA|KP|KLB|PLB)[\s.]*([0-9A-Z/-]+)?(?:\s+([A-Za-z0-9\s'-]+?)(?=\s+(?:bawa|dinas|lepas|masuk|ls|bho|tiba|berangkat|di|stasiun|cc|bb|\n|$)))?/i;
+  const kaMatch = text.match(kaNumberRegex);
+
+  let trainNo = null;
+  let trainName = null;
+
+  if (kaMatch) {
+    trainNo = kaMatch[0].trim();
+    if (kaMatch[1] && /^\d+$/.test(kaMatch[1])) {
+      trainNo = `KA ${kaMatch[1]}`;
+    }
+    if (kaMatch[2] && kaMatch[2].length > 2) {
+      trainName = kaMatch[2].trim();
+    }
+  }
+
+  // Common named trains if not captured
+  const knownTrains = [
+    'Argo Bromo Anggrek', 'Argo Wilis', 'Argo Lawu', 'Argo Dwipangga', 'Argo Sindoro', 'Argo Muria',
+    'Argo Semeru', 'Argo Parahyangan', 'Gajayana', 'Bima', 'Turangga', 'Taksaka', 'Lodaya',
+    'Malabar', 'Jayabaya', 'Matarmaja', 'Pandalungan', 'Kertajaya', 'Pasundan', 'Kahuripan',
+    'Logawa', 'Probowangi', 'Sritanjung', 'Dhoho', 'Penataran', 'Commuter Line', 'Bandara'
+  ];
+  for (const kt of knownTrains) {
+    if (new RegExp(`\\b${kt}\\b`, 'i').test(text)) {
+      trainName = kt;
+      break;
+    }
+  }
+
+  // 3. Extract Station
+  let station = null;
+  const parenCodeMatch = text.match(/\(([A-Za-z]{2,4})\)/);
+  if (parenCodeMatch) {
+    const candidate = findStation(parenCodeMatch[1]);
+    if (candidate) station = candidate;
+  }
+
+  if (!station) {
+    const stationMention = text.match(/(?:stasiun|sta\.?|ls|lepas|masuk|tiba di|berangkat)\s+([A-Za-z\s]+?)(?=\s+(?:jam|pukul|\d{1,2}[:.]\d{2}|tepat|telat|bawa|jalur|\(|\[|\n|$))/i);
+    if (stationMention && stationMention[1]) {
+      const candidate = stationMention[1].trim();
+      station = findStation(candidate);
+    }
+  }
+
+  if (!station) {
+    const tokens = text.split(/[\s,.:;()]+/);
+    for (const token of tokens) {
+      if (token.length >= 2 && token.length <= 4) {
+        const found = findStation(token);
+        if (found) {
+          station = found;
+          break;
+        }
+      }
+    }
+  }
+
+  // 4. Extract Operational Notes & Status
+  let status = 'Melintas';
+  if (/(\bls\b|langsung)/i.test(text)) status = 'Langsung (Ls)';
+  else if (/(\bberhenti\b|\bbho\b)/i.test(text)) status = 'Berhenti (Bho)';
+  else if (/(\blepas\b|\bberangkat\b)/i.test(text)) status = 'Berangkat';
+  else if (/(\bmasuk\b|\btiba\b)/i.test(text)) status = 'Tiba / Masuk Jalur';
+  else if (/(\btelat\b|\bterlambat\b|\bktl\b)/i.test(text)) status = 'Terlambat';
+  else if (/(\btepat\b)/i.test(text)) status = 'Tepat Waktu';
+
+  const timeMatch = text.match(/\b([012]?\d[:.][0-5]\d)\b/);
+  const timeStr = timeMatch ? timeMatch[1].replace('.', ':') : null;
+
+  return {
+    train_no: trainNo || 'KA -',
+    train_name: trainName || 'Kereta Api',
+    loco_no: locomotive || 'Loco Unidentified',
+    station_code: station ? station.code : 'UNKNOWN',
+    station_name: station ? station.name : 'Unknown Station',
+    daop: station ? station.daop : 'Unknown Daop',
+    lat: station ? station.lat : -7.2575,
+    lng: station ? station.lng : 112.7521,
+    status,
+    notes: text,
+    time: timeStr || new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+    confidence: (locomotive ? 0.4 : 0) + (trainNo ? 0.3 : 0) + (station ? 0.3 : 0),
+    method: 'heuristic-rules'
+  };
+}
+
+/**
+ * AI-powered train message parser using Groq (GPT OSS 20B or Qwen 3.8 27B)
+ */
+export async function parseWithGroq(rawText, modelKeyOverride = null) {
+  if (!groqClient || !process.env.GROQ_API_KEY) return null;
+
+  const modelInfo = (modelKeyOverride && AI_MODELS[modelKeyOverride])
+    ? AI_MODELS[modelKeyOverride]
+    : getSelectedAiModel();
+  const groqModelId = process.env.GROQ_MODEL || modelInfo.id;
+
+  try {
+    const prompt = `You are a specialist parser for Indonesian railway monitoring feeds (Sensus Kereta Api).
+Extract the following JSON entities from this WhatsApp message:
+- train_no (e.g. "KA 424", "KA 1")
+- train_name (e.g. "Commuter Line Dhoho", "Argo Bromo Anggrek")
+- loco_no (e.g. "CC 201 83 25", "CC 206 13 55")
+- station_query (e.g. "Gambir", "Krian", "GMR", "KTS")
+- status (e.g. "Langsung", "Berhenti", "Berangkat", "Tiba")
+- notes (brief summary)
+
+Message: "${rawText}"
+
+Reply ONLY with valid raw JSON without markdown backticks or commentary:
+{"train_no": string, "train_name": string, "loco_no": string, "station_query": string, "status": string, "notes": string}`;
+
+    const completion = await groqClient.chat.completions.create({
+      model: groqModelId,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.1,
+      response_format: { type: 'json_object' }
+    });
+
+    const parsedJson = JSON.parse(completion.choices[0]?.message?.content || '{}');
+    const station = findStation(parsedJson.station_query);
+
+    return {
+      train_no: parsedJson.train_no || 'KA -',
+      train_name: parsedJson.train_name || 'Kereta Api',
+      loco_no: parsedJson.loco_no || 'Loco Unidentified',
+      station_code: station ? station.code : 'UNKNOWN',
+      station_name: station ? station.name : (parsedJson.station_query || 'Unknown'),
+      daop: station ? station.daop : 'Jawa',
+      lat: station ? station.lat : -7.2575,
+      lng: station ? station.lng : 112.7521,
+      status: parsedJson.status || 'Melintas',
+      notes: parsedJson.notes || rawText,
+      time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      confidence: 0.95,
+      method: `groq-${modelInfo.key}`,
+      ai_model: modelInfo.name
+    };
+  } catch (err) {
+    console.warn(`[AI-Parser] Groq (${groqModelId}) extraction error, falling back:`, err.message);
+    return null;
+  }
+}
+
+/**
+ * Universal Parser entrypoint: enforces Free 12 Usage/Month quota, tries Groq AI, falls back to heuristics
+ */
+export async function parseRailwayMessage(rawMessage, options = {}) {
+  if (!rawMessage || typeof rawMessage !== 'string') return null;
+
+  const {
+    tier = 'FREE',
+    clientKey = 'default-free',
+    modelKey = null
+  } = options;
+
+  const usageBefore = getAiUsageStatus(clientKey, tier);
+  const activeModel = (modelKey && AI_MODELS[modelKey]) ? AI_MODELS[modelKey] : getSelectedAiModel();
+
+  // Check Free tier 12 Usage/Month AI quota
+  if (!usageBefore.quotaExceeded && process.env.GROQ_API_KEY) {
+    const aiResult = await parseWithGroq(rawMessage, activeModel.key);
+    if (aiResult && (aiResult.loco_no !== 'Loco Unidentified' || aiResult.train_no !== 'KA -')) {
+      const updatedUsage = consumeAiUsage(clientKey, tier);
+      return {
+        ...aiResult,
+        ai_usage: updatedUsage
+      };
+    }
+  }
+
+  // Fallback to Indonesian Railway Heuristic Regex Rules
+  const heuristicResult = parseWithHeuristics(rawMessage);
+  return {
+    ...heuristicResult,
+    ai_model: activeModel.name,
+    ai_quota_exceeded: usageBefore.quotaExceeded,
+    ai_usage: usageBefore
+  };
+}

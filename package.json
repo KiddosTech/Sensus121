@@ -1,0 +1,18 @@
+{
+  "name": "sensus121",
+  "version": "1.0.0",
+  "description": "Sensus121 - Commercial Proprietary Railway Intelligence & Monitoring Platform for Indonesian Railfans",
+  "private": true,
+  "author": "Ahmad Ilham Kurniawan <contact@sensus121.id>",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "node server/src/index.js",
+    "server": "node server/src/index.js",
+    "server:dev": "node --watch server/src/index.js",
+    "test": "node --test server/test/*.test.js",
+    "license:deploy": "node server/scripts/deploy-licenses.js"
+  },
+  "workspaces": [
+    "server"
+  ]
+}
