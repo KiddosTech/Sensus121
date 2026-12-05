@@ -8,9 +8,9 @@ import {
   getAiUsageStatus,
   consumeAiUsage,
   FREE_MONTHLY_AI_LIMIT
-} from '../src/parser.js';
-import { findStation } from '../src/data/indonesianStations.js';
-import { verifyLicense } from '../src/supabase.js';
+} from '../src/parser.ts';
+import { findStation } from '../src/data/indonesianStations.ts';
+import { verifyLicense } from '../src/supabase.ts';
 
 test('Parser extracts KA, locomotive and station from standard railfan sensus format', () => {
   const message = 'Sensus Daop 8: KA 424 Commuter Line Dhoho bawa CC 201 83 25 Ls Stasiun Krian jam 14.15 aman';

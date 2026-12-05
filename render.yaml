@@ -1,11 +1,11 @@
 services:
   - type: web
     name: sensus121-backend
-    env: node
+    env: bun
     plan: free
     region: singapore
-    buildCommand: npm install --prefix server
-    startCommand: node server/src/index.js
+    buildCommand: bun install --cwd server
+    startCommand: bun server/src/index.ts
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:

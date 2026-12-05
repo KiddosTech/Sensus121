@@ -7,7 +7,7 @@
  */
 
 import { Groq } from 'groq-sdk';
-import { findStation } from './data/indonesianStations.js';
+import { findStation } from './data/indonesianStations.ts';
 import dotenv from 'dotenv';
 dotenv.config();
 
@@ -66,7 +66,7 @@ export function isPaidOrSelfhostTier(tier) {
   return t !== 'FREE' && t !== 'ECONOMY';
 }
 
-export function getAiUsageStatus(clientKey = 'default-free', tier = 'FREE') {
+export function getAiUsageStatus(clientKey: string = 'default-free', tier: string = 'FREE') {
   const month = getCurrentMonthKey();
   const storageKey = `${clientKey}:${month}`;
   const used = monthlyUsageMap.get(storageKey) || 0;
@@ -278,7 +278,10 @@ Reply ONLY with valid raw JSON without markdown backticks or commentary:
 /**
  * Universal Parser entrypoint: enforces Free 12 Usage/Month quota, tries Groq AI, falls back to heuristics
  */
-export async function parseRailwayMessage(rawMessage, options = {}) {
+export async function parseRailwayMessage(
+  rawMessage: string,
+  options: { tier?: string; clientKey?: string; modelKey?: string | null } = {}
+) {
   if (!rawMessage || typeof rawMessage !== 'string') return null;
 
   const {

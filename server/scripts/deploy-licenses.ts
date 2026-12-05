@@ -38,8 +38,11 @@ const DEFAULT_SEED_KEYS = [
   { key: 'SENSUS-SELFHOST-25K', tier: 'SELFHOST_LITE', holder_name: 'Selfhost Lite Edition', days: 30 }
 ];
 
-function parseArgs(argv) {
-  const args = {};
+type DeployArgs = Record<string, string | boolean>;
+type LicenseSeed = { key: string; tier: string; holder_name: string; days: number; contact?: string; notes?: string };
+
+function parseArgs(argv: string[]): DeployArgs {
+  const args: DeployArgs = {};
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (token.startsWith('--')) {
@@ -56,19 +59,19 @@ function parseArgs(argv) {
   return args;
 }
 
-function generateKey(tier) {
+function generateKey(tier: string): string {
   const prefix = tier.startsWith('SELFHOST') ? 'SENSUS-SH' : `SENSUS-${tier.slice(0, 4)}`;
   const rand = crypto.randomBytes(4).toString('hex').toUpperCase();
   return `${prefix}-${rand.slice(0, 4)}-${rand.slice(4, 8)}`;
 }
 
-function defaultDaysForTier(tier) {
+function defaultDaysForTier(tier: string): number {
   if (tier === 'SELFHOST_LIFETIME') return 36500;
   if (tier === 'PRIORITY') return 150;
   return 30;
 }
 
-async function upsertLicense({ key, tier, holder_name, days, contact, notes }) {
+async function upsertLicense({ key, tier, holder_name, days, contact, notes }: LicenseSeed) {
   const cleanKey = key.trim().toUpperCase();
   const cleanTier = tier.trim().toUpperCase();
   const expiresAt = new Date(Date.now() + Number(days) * 24 * 60 * 60 * 1000).toISOString();
@@ -110,16 +113,16 @@ async function main() {
     return;
   }
 
-  const tier = (args.tier || 'BUSINESS').toUpperCase();
-  const key = args.key || generateKey(tier);
-  const days = args.days || defaultDaysForTier(tier);
+  const tier = String(args.tier || 'BUSINESS').toUpperCase();
+  const key = String(args.key || generateKey(tier));
+  const days = String(args.days || defaultDaysForTier(tier));
   const row = await upsertLicense({
     key,
     tier,
-    holder_name: args.holder || 'Railfan Member',
-    days,
-    contact: args.contact,
-    notes: args.notes
+    holder_name: String(args.holder || 'Railfan Member'),
+    days: Number(days),
+    contact: args.contact ? String(args.contact) : undefined,
+    notes: args.notes ? String(args.notes) : undefined
   });
 
   console.log('[Deployed to Supabase]');

@@ -6,6 +6,7 @@
  */
 
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   useMultiFileAuthState,
   fetchLatestBaileysVersion
@@ -15,12 +16,21 @@ import QRCode from 'qrcode';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { parseRailwayMessage } from './parser.js';
-import { recordWhitelistedChannel, saveSensusLog } from './supabase.js';
+import { parseRailwayMessage } from './parser.ts';
+import { recordWhitelistedChannel, saveSensusLog } from './supabase.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const AUTH_DIR = path.resolve(__dirname, '../../baileys_auth_info');
+
+type SensusTier = 'ECONOMY' | 'BUSINESS' | 'EXECUTIVE' | 'PRIORITY' | string;
+type WhatsAppStatus = 'DISCONNECTED' | 'CONNECTING' | 'QR_READY' | 'CONNECTED' | 'ERROR';
+type QrLoginResult = {
+  success: boolean;
+  alreadyConnected?: boolean;
+  qrCodeDataUrl?: string;
+  status?: ReturnType<WhatsAppService['getStatus']>;
+};
 
 export const DEFAULT_KEYWORDS = [
   'sensus',
@@ -33,14 +43,14 @@ export const DEFAULT_KEYWORDS = [
   'ka'
 ];
 
-export function getChannelLimitForTier(tier) {
+export function getChannelLimitForTier(tier: SensusTier | null | undefined): number | null {
   const t = (tier || 'ECONOMY').trim().toUpperCase();
   if (t === 'FREE' || t === 'ECONOMY') return 5;
   if (t === 'BUSINESS' || t === 'PRO') return 10;
   return null; // Unlimited for PRIORITY, EXECUTIVE, VIP, SELFHOST_*
 }
 
-export function normalizeWhatsAppNumber(raw) {
+export function normalizeWhatsAppNumber(raw: string): string {
   if (!raw || typeof raw !== 'string') {
     throw new Error('WhatsApp number is required (e.g. 628123456789 or 08123456789).');
   }
@@ -55,10 +65,29 @@ export function normalizeWhatsAppNumber(raw) {
 }
 
 class WhatsAppService {
+  sock: ReturnType<typeof makeWASocket> | null;
+  io: any;
+  status: WhatsAppStatus;
+  qrCodeDataUrl: string | null;
+  pairingCode: string | null;
+  phoneNumber: string | null;
+  activeTier: string;
+  whitelistedChannels: Map<string, any>;
+  _pairReadyResolver: ((value?: unknown) => void) | null;
+  qrLoginRequested: boolean;
+  qrAuthResetAttempted: boolean;
+  authRegistered: boolean;
+  qrResetAttempted: boolean;
+  initPromise: Promise<void> | null;
+  qrRequestPromise: Promise<QrLoginResult> | null;
+  connectionAttempt: number;
+  traceId: string | null;
+  customKeywords: string[];
+
   constructor() {
     this.sock = null;
     this.io = null;
-    this.status = 'DISCONNECTED'; // DISCONNECTED | CONNECTING | QR_READY | CONNECTED
+    this.status = 'DISCONNECTED';
     this.qrCodeDataUrl = null;
     this.pairingCode = null;
     this.phoneNumber = process.env.PHONE_NUMBER ? normalizeWhatsAppNumber(process.env.PHONE_NUMBER) : null;
@@ -68,6 +97,11 @@ class WhatsAppService {
     this.qrLoginRequested = false;
     this.qrAuthResetAttempted = false;
     this.authRegistered = false;
+    this.qrResetAttempted = false;
+    this.initPromise = null;
+    this.qrRequestPromise = null;
+    this.connectionAttempt = 0;
+    this.traceId = null;
     this.customKeywords = (process.env.CHANNEL_KEYWORDS || '')
       .split(',')
       .map(k => k.trim().toLowerCase())
@@ -185,7 +219,18 @@ class WhatsAppService {
     };
   }
 
-  async requestQrCode(tier = null) {
+  requestQrCode(tier: SensusTier | null = null, traceId: string | null = null): Promise<QrLoginResult> {
+    if (this.qrRequestPromise) {
+      console.info(`[WhatsApp ${traceId || 'qr'}] joining active QR request; activeTrace=${this.traceId}`);
+      return this.qrRequestPromise;
+    }
+    this.qrRequestPromise = this._requestQrCode(tier, traceId).finally(() => {
+      this.qrRequestPromise = null;
+    });
+    return this.qrRequestPromise;
+  }
+
+  private async _requestQrCode(tier: SensusTier | null, traceId: string | null): Promise<QrLoginResult> {
     if (tier) this.activeTier = tier.trim().toUpperCase();
     if (this.status === 'CONNECTED') return { success: true, alreadyConnected: true, status: this.getStatus() };
     if (this.status === 'QR_READY' && this.qrCodeDataUrl) {
@@ -197,24 +242,31 @@ class WhatsAppService {
     this.pairingCode = null;
     this.qrLoginRequested = true;
     this.qrAuthResetAttempted = false;
-    if (this.sock) {
-      try { this.sock.end(undefined); } catch {}
-      this.sock = null;
-    }
-
-    await this.initSocket();
-    const deadline = Date.now() + 20000;
+    this.qrResetAttempted = false;
+    this.traceId = traceId || `qr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    console.info(`[WhatsApp ${this.traceId}] QR flow started; status=${this.status}; authRegistered=${this.authRegistered}`);
+    if (!this.sock || this.status === 'DISCONNECTED' || this.status === 'ERROR') await this.initSocket();
+    const deadline = Date.now() + 30000;
     while (Date.now() < deadline) {
       if (this.qrCodeDataUrl) return { success: true, qrCodeDataUrl: this.qrCodeDataUrl, status: this.getStatus() };
-      if (this.status === 'CONNECTED') return { success: true, alreadyConnected: true, status: this.getStatus() };
-      if (this.status === 'ERROR') break;
+      if ((this.status as WhatsAppStatus) === 'CONNECTED') return { success: true, alreadyConnected: true, status: this.getStatus() };
+      if (this.status === 'ERROR' || this.status === 'DISCONNECTED') break;
       await new Promise(resolve => setTimeout(resolve, 250));
     }
-    throw new Error('WhatsApp QR code is not ready. Please retry in a moment.');
+    const detail = `trace=${this.traceId}; status=${this.status}; attempt=${this.connectionAttempt}; qrResetAttempted=${this.qrResetAttempted}; authRegistered=${this.authRegistered}`;
+    console.error(`[WhatsApp ${this.traceId}] QR wait expired; ${detail}`);
+    throw new Error(`WhatsApp QR code is not ready. ${detail}`);
   }
 
   async initSocket() {
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = this._initSocket().finally(() => { this.initPromise = null; });
+    return this.initPromise;
+  }
+
+  async _initSocket() {
     try {
+      const attempt = ++this.connectionAttempt;
       if (!fs.existsSync(AUTH_DIR)) {
         fs.mkdirSync(AUTH_DIR, { recursive: true });
       }
@@ -223,7 +275,7 @@ class WhatsAppService {
       this.authRegistered = Boolean(state.creds.registered);
       const { version } = await fetchLatestBaileysVersion();
 
-      console.log(`[WhatsApp] Initializing Baileys v${version.join('.')}...`);
+      console.info(`[WhatsApp ${this.traceId || 'startup'}] socket init attempt=${attempt}; baileysVersion=${version.join('.')}; authRegistered=${this.authRegistered}; browser=macOS/Chrome`);
       this.status = 'CONNECTING';
       this.broadcastStatus();
 
@@ -232,7 +284,11 @@ class WhatsAppService {
         logger: pino({ level: 'silent' }),
         printQRInTerminal: false,
         auth: state,
-        browser: ['Ubuntu', 'Chrome', '20.0.04']
+        browser: Browsers.macOS('Chrome'),
+        markOnlineOnConnect: false,
+        qrTimeout: 180000,
+        connectTimeoutMs: 60000,
+        defaultQueryTimeoutMs: 60000
       });
 
       this.sock.ev.on('creds.update', saveCreds);
@@ -240,6 +296,10 @@ class WhatsAppService {
       // Connection updates (QR, connection, disconnect)
       this.sock.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
+        if (attempt !== this.connectionAttempt) {
+          console.warn(`[WhatsApp ${this.traceId || 'startup'}] ignoring stale connection event; attempt=${attempt}; activeAttempt=${this.connectionAttempt}`);
+          return;
+        }
 
         if ((qr || connection === 'connecting') && this._pairReadyResolver) {
           this._pairReadyResolver();
@@ -251,7 +311,7 @@ class WhatsAppService {
             this.qrCodeDataUrl = await QRCode.toDataURL(qr);
             this.status = 'QR_READY';
             this.qrLoginRequested = false;
-            console.log('[WhatsApp] New QR code generated.');
+            console.info(`[WhatsApp ${this.traceId || 'startup'}] QR generated; attempt=${attempt}; qrLength=${qr.length}`);
             this.broadcastStatus();
           } catch (e) {
             console.error('[WhatsApp] QR Render error:', e);
@@ -259,22 +319,33 @@ class WhatsAppService {
         }
 
         if (connection === 'close') {
-          const disconnectCode = lastDisconnect?.error?.output?.statusCode;
+          const disconnectCode = (lastDisconnect?.error as any)?.output?.statusCode;
           const wasLoggedOut = disconnectCode === DisconnectReason.loggedOut;
           const shouldReconnect = !wasLoggedOut;
-          console.log(
-            `[WhatsApp] Connection closed. Reason: ${lastDisconnect?.error?.message}. Code: ${disconnectCode ?? 'unknown'}. Reconnecting: ${shouldReconnect}`
-          );
+          const error = lastDisconnect?.error;
+          console.error(`[WhatsApp ${this.traceId || 'startup'}] connection closed; attempt=${attempt}; phase=${this.status}; code=${disconnectCode ?? 'unknown'}; reason=${error?.message || 'unknown'}; errorName=${error?.name || 'unknown'}; loggedOut=${wasLoggedOut}; reconnect=${shouldReconnect}; authRegistered=${this.authRegistered}; qrLoginRequested=${this.qrLoginRequested}`);
 
-          if (wasLoggedOut && this.qrLoginRequested && this.authRegistered && !this.qrAuthResetAttempted) {
-            console.warn('[WhatsApp] Stored session is logged out; clearing stale auth and retrying QR login once.');
+          if (wasLoggedOut && this.qrLoginRequested && !this.qrResetAttempted) {
+            console.warn(`[WhatsApp ${this.traceId || 'startup'}] logged-out auth detected during QR flow; clearing auth directory and retrying once; authRegistered=${this.authRegistered}`);
+            this.qrResetAttempted = true;
             this.qrAuthResetAttempted = true;
             this.authRegistered = false;
             this.sock = null;
-            if (fs.existsSync(AUTH_DIR)) fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+            try {
+              if (fs.existsSync(AUTH_DIR)) fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+            } catch (authError) {
+              console.error(`[WhatsApp ${this.traceId || 'startup'}] failed to clear logged-out auth; directory=${AUTH_DIR}; error=${authError?.stack || authError}`);
+              this.status = 'ERROR';
+              this.broadcastStatus();
+              return;
+            }
             this.status = 'CONNECTING';
             this.broadcastStatus();
-            setTimeout(() => this.initSocket(), 250);
+            setTimeout(() => this.initSocket().catch((retryError) => {
+              console.error(`[WhatsApp ${this.traceId || 'startup'}] clean-auth retry failed; attempt=${this.connectionAttempt}; error=${retryError?.stack || retryError}`);
+              this.status = 'ERROR';
+              this.broadcastStatus();
+            }), 500);
             return;
           }
 
@@ -284,7 +355,7 @@ class WhatsAppService {
           this.broadcastStatus();
 
           if (shouldReconnect) {
-            setTimeout(() => this.initSocket(), 5000);
+            setTimeout(() => this.initSocket().catch((retryError) => console.error(`[WhatsApp ${this.traceId || 'startup'}] reconnect failed; error=${retryError?.stack || retryError}`)), 5000);
           }
         } else if (connection === 'open') {
           console.log('[WhatsApp] Successfully connected to WhatsApp Web multi-device!');
@@ -313,7 +384,7 @@ class WhatsAppService {
         await this.scanAndFilterGroups();
       });
     } catch (err) {
-      console.error('[WhatsApp] Initialization error:', err);
+      console.error(`[WhatsApp ${this.traceId || 'startup'}] initialization error; attempt=${this.connectionAttempt}; error=${err?.stack || err}`);
       this.status = 'ERROR';
       this.broadcastStatus();
     }
@@ -328,7 +399,7 @@ class WhatsAppService {
     try {
       console.log('[WhatsApp] Scanning subscribed channels and groups for railway keywords...');
       const groupData = await this.sock.groupFetchAllParticipating();
-      const groups = Object.values(groupData);
+      const groups: any[] = Object.values(groupData);
       const maxChannels = getChannelLimitForTier(this.activeTier);
 
       this.whitelistedChannels.clear();

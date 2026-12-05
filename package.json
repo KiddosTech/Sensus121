@@ -6,11 +6,11 @@
   "author": "Ahmad Ilham Kurniawan <contact@sensus121.id>",
   "license": "UNLICENSED",
   "scripts": {
-    "start": "node server/src/index.js",
-    "server": "node server/src/index.js",
-    "server:dev": "node --watch server/src/index.js",
-    "test": "node --test server/test/*.test.js",
-    "license:deploy": "node server/scripts/deploy-licenses.js"
+    "start": "bun server/src/index.ts",
+    "server": "bun server/src/index.ts",
+    "server:dev": "bun --watch server/src/index.ts",
+    "test": "bun test server/test",
+    "license:deploy": "bun server/scripts/deploy-licenses.ts"
   },
   "workspaces": [
     "server"

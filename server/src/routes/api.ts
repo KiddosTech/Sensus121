@@ -5,7 +5,8 @@
  */
 
 import { Router } from 'express';
-import { whatsAppService } from '../whatsapp.js';
+import { randomUUID } from 'crypto';
+import { whatsAppService } from '../whatsapp.ts';
 import {
   parseRailwayMessage,
   getAvailableAiModels,
@@ -13,7 +14,7 @@ import {
   setSelectedAiModel,
   getAiUsageStatus,
   FREE_MONTHLY_AI_LIMIT
-} from '../parser.js';
+} from '../parser.ts';
 import {
   PLAN_CATALOG,
   isSupabaseConnected,
@@ -24,8 +25,8 @@ import {
   getWhitelistedChannels,
   getRecentSensusLogs,
   saveSensusLog
-} from '../supabase.js';
-import { INDONESIAN_STATIONS } from '../data/indonesianStations.js';
+} from '../supabase.ts';
+import { INDONESIAN_STATIONS } from '../data/indonesianStations.ts';
 
 export const apiRouter = Router();
 
@@ -63,10 +64,14 @@ apiRouter.post('/whatsapp/pair', async (req, res) => {
 });
 
 apiRouter.post('/whatsapp/qr', async (req, res) => {
+  const requestId = randomUUID();
+  console.info(`[API-QR ${requestId}] QR request received; tier=${req.body?.tier || 'ECONOMY'}`);
   try {
-    const result = await whatsAppService.requestQrCode(req.body?.tier);
+    const result = await whatsAppService.requestQrCode(req.body?.tier, requestId);
+    console.info(`[API-QR ${requestId}] completed; status=${result.status?.status || (result.alreadyConnected ? 'CONNECTED' : 'QR_READY')}`);
     res.json(result);
   } catch (err) {
+    console.error(`[API-QR ${requestId}] failed:`, err);
     res.status(503).json({ error: err.message });
   }
 });
@@ -107,8 +112,8 @@ apiRouter.get('/plans', (req, res) => {
 
 // AI Model & Monthly Free-Tier Quota Status (12 Usage/Month for Free)
 apiRouter.get('/ai/status', (req, res) => {
-  const tier = req.query.tier || 'FREE';
-  const clientId = req.query.clientId || 'default-free';
+  const tier = typeof req.query.tier === 'string' ? req.query.tier : 'FREE';
+  const clientId = typeof req.query.clientId === 'string' ? req.query.clientId : 'default-free';
   res.json({
     models: getAvailableAiModels(),
     selectedModel: getSelectedAiModel(),

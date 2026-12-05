@@ -13,8 +13,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import cron from 'node-cron';
 
-import { apiRouter } from './routes/api.js';
-import { whatsAppService } from './whatsapp.js';
+import { apiRouter } from './routes/api.ts';
+import { whatsAppService } from './whatsapp.ts';
 
 dotenv.config();
 
