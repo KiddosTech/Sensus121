@@ -47,13 +47,9 @@ const I18N = {
     'pricing.tabCloud': 'Cloud Classes',
     'pricing.tabSelfhost': 'Selfhost Editions',
     'license.heading': 'Verify your Supabase license',
-    'license.desc': 'Cloud Classes and Selfhost Editions are validated directly against the Supabase sensus_licenses table. Test a demo key or check your active license.',
-    'license.demoBusiness': 'Business Demo',
-    'license.demoPriority': 'Priority 5-Mo',
-    'license.demoExecutive': 'Executive Demo',
-    'license.demoSelfhost': 'Selfhost Lifetime',
+    'license.desc': 'Cloud Classes and Selfhost Editions are verified by the Sensus121 license service. Enter an issued license key to check your plan.',
     'license.verifyBtn': 'Verify Key',
-    'license.placeholder': 'Select a sample key or enter your Supabase license key above.',
+    'license.placeholder': 'Enter your Sensus121 license key above.',
     'faq.heading': 'Common questions',
     'cta.title1': 'Track every',
     'cta.title2': 'locomotive',
@@ -108,13 +104,9 @@ const I18N = {
     'pricing.tabCloud': 'Cloud Classes',
     'pricing.tabSelfhost': 'Edisi Selfhost',
     'license.heading': 'Verifikasi lisensi Supabase',
-    'license.desc': 'Cloud Classes dan Selfhost Editions divalidasi langsung ke tabel sensus_licenses Supabase. Uji kunci demo atau cek lisensi aktif Anda.',
-    'license.demoBusiness': 'Demo Business',
-    'license.demoPriority': 'Priority 5 Bulan',
-    'license.demoExecutive': 'Demo Executive',
-    'license.demoSelfhost': 'Selfhost Lifetime',
+    'license.desc': 'Cloud Classes dan Selfhost Editions diverifikasi oleh layanan lisensi Sensus121. Masukkan kunci resmi untuk memeriksa paket Anda.',
     'license.verifyBtn': 'Cek Lisensi',
-    'license.placeholder': 'Pilih kunci contoh atau masukkan kode lisensi Supabase Anda di atas.',
+    'license.placeholder': 'Masukkan kunci lisensi Sensus121 Anda di atas.',
     'faq.heading': 'Pertanyaan umum',
     'cta.title1': 'Pantau setiap',
     'cta.title2': 'lokomotif',
@@ -986,12 +978,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // License verifier
   const licInput = document.getElementById('license-input');
   const licBtn = document.getElementById('license-verify-btn');
-  document.querySelectorAll('.ui-chip[data-license]').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      if (licInput) licInput.value = chip.dataset.license;
-      verifyLicenseKey(chip.dataset.license);
-    });
-  });
   if (licBtn && licInput) {
     licBtn.addEventListener('click', () => verifyLicenseKey(licInput.value));
     licInput.addEventListener('keydown', (e) => {

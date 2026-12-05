@@ -48,42 +48,15 @@ test('Station finder matches codes and names', () => {
   assert.equal(yk.city, 'Yogyakarta');
 });
 
-test('License verification handles Business, Priority, Executive, Selfhost and invalid keys', async () => {
-  const businessResult = await verifyLicense('SENSUS-DEMO-BUSINESS');
-  assert.equal(businessResult.valid, true);
-  assert.equal(businessResult.tier, 'BUSINESS');
-
-  const legacyProResult = await verifyLicense('SENSUS-DEMO-PRO');
-  assert.equal(legacyProResult.valid, true);
-  assert.equal(legacyProResult.tier, 'BUSINESS');
-
-  const priorityResult = await verifyLicense('SENSUS-PRIORITY-75K');
-  assert.equal(priorityResult.valid, true);
-  assert.equal(priorityResult.tier, 'PRIORITY');
-
-  const executiveResult = await verifyLicense('SENSUS-DEMO-EXECUTIVE');
-  assert.equal(executiveResult.valid, true);
-  assert.equal(executiveResult.tier, 'EXECUTIVE');
-
-  const legacyVipResult = await verifyLicense('SENSUS-VIP-ACCESS');
-  assert.equal(legacyVipResult.valid, true);
-  assert.equal(legacyVipResult.tier, 'EXECUTIVE');
-
-  const selfhost120 = await verifyLicense('SENSUS-SELFHOST-120K');
-  assert.equal(selfhost120.valid, true);
-  assert.equal(selfhost120.tier, 'SELFHOST_LIFETIME');
-
-  const selfhost95 = await verifyLicense('SENSUS-SELFHOST-95K');
-  assert.equal(selfhost95.valid, true);
-  assert.equal(selfhost95.tier, 'SELFHOST_POWERFUL');
-
-  const selfhost50 = await verifyLicense('SENSUS-SELFHOST-50K');
-  assert.equal(selfhost50.valid, true);
-  assert.equal(selfhost50.tier, 'SELFHOST_STANDARD');
-
-  const selfhost25 = await verifyLicense('SENSUS-SELFHOST-25K');
-  assert.equal(selfhost25.valid, true);
-  assert.equal(selfhost25.tier, 'SELFHOST_LITE');
+test('Previously exposed demo license keys are rejected', async () => {
+  for (const key of [
+    'SENSUS-DEMO-BUSINESS', 'SENSUS-DEMO-PRO', 'SENSUS-PRIORITY-75K',
+    'SENSUS-DEMO-EXECUTIVE', 'SENSUS-VIP-ACCESS', 'SENSUS-SELFHOST-120K',
+    'SENSUS-SELFHOST-95K', 'SENSUS-SELFHOST-50K', 'SENSUS-SELFHOST-25K'
+  ]) {
+    const result = await verifyLicense(key);
+    assert.equal(result.valid, false, `${key} must no longer grant a paid tier`);
+  }
 
   const invalidResult = await verifyLicense('INVALID-KEY-123');
   assert.equal(invalidResult.valid, false);

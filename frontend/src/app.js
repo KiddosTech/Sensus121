@@ -28,8 +28,6 @@ const defaultStations = (typeof window !== 'undefined' && window.SENSUS_DEFAULT_
   { code: 'MDN', name: 'Medan', city: 'Medan', daop: 'Divre I Sumatera Utara', lat: 3.59083, lng: 98.68000 }
 ];
 
-const defaultFeeds = [];
-
 const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
 
 createApp({
@@ -109,12 +107,11 @@ createApp({
       SELFHOST_LITE: 'Selfhost Lite'
     };
 
-    const storedTier = normalizeTier(localStorage.getItem('sensus_tier'));
     const license = ref({
-      tier: storedTier,
-      key: localStorage.getItem('sensus_license_key') || null,
-      holderName: localStorage.getItem('sensus_holder_name') || 'Railfan Member',
-      valid: storedTier !== 'ECONOMY'
+      tier: 'ECONOMY',
+      key: null,
+      holderName: 'Economy Member',
+      valid: false
     });
     const tierDisplayName = computed(() => TIER_LABELS[license.value.tier] || license.value.tier);
     const channelLimitLabel = computed(() => {
@@ -414,7 +411,7 @@ createApp({
           <div style="font-weight:700; color:#f8fafc; font-size:13px;">${feedItem.train_name}</div>
           <div style="color:#f59e0b; font-weight:700; margin:4px 0;"><i class="fa fa-train"></i> ${feedItem.loco_no}</div>
           <div style="color:#94a3b8;"><i class="fa fa-map-marker-alt text-cyan-400"></i> ${feedItem.station_name} (${feedItem.station_code})</div>
-          <div style="color:#64748b; font-size:10px; margin-top:4px;">Waktu: ${feedItem.time} | Sumber: ${feedItem.source}</div>
+          <div style="color:#64748b; font-size:10px; margin-top:4px;">Waktu: ${feedItem.time} WIB${feedItem.reportedTime ? ' · diterima ' + feedItem.receivedTime + ' WIB' : ''} | Sumber: ${feedItem.source}</div>
           <div style="margin-top:8px; padding:6px; background:#1e293b; border-radius:6px; color:#cbd5e1; font-size:11px; font-style:italic;">"${feedItem.notes}"</div>
         </div>
       `);
@@ -678,55 +675,28 @@ createApp({
           body: JSON.stringify({ licenseKey: key })
         });
         const data = await res.json();
-        if (data.valid) {
+        if (res.ok && data.valid) {
           applyLicense(data.tier, key, data.details?.holder_name || 'Member Sensus121');
           return;
         }
-      } catch (err) {}
-
-      if (key === 'SENSUS-DEMO-BUSINESS' || key === 'SENSUS-DEMO-PRO') {
-        applyLicense('BUSINESS', key, 'Business Class Member');
-      } else if (key === 'SENSUS-PRIORITY-75K') {
-        applyLicense('PRIORITY', key, 'Priority Class Member (5 Bulan)');
-      } else if (key === 'SENSUS-DEMO-EXECUTIVE' || key === 'SENSUS-VIP-ACCESS') {
-        applyLicense('EXECUTIVE', key, 'Executive Class Member');
-      } else if (key === 'SENSUS-SELFHOST-120K') {
-        applyLicense('SELFHOST_LIFETIME', key, 'Selfhost One-Time Payment');
-      } else if (key === 'SENSUS-SELFHOST-95K') {
-        applyLicense('SELFHOST_POWERFUL', key, 'Selfhost Powerful Edition');
-      } else if (key === 'SENSUS-SELFHOST-50K') {
-        applyLicense('SELFHOST_STANDARD', key, 'Selfhost Standard Edition');
-      } else if (key === 'SENSUS-SELFHOST-25K') {
-        applyLicense('SELFHOST_LITE', key, 'Selfhost Lite Edition');
-      } else {
-        licenseError.value = `Lisensi tidak valid. Hubungi Admin via GoPay ${GOPAY_ADMIN_NUMBER}.`;
+        licenseError.value = data.error || 'License is invalid or expired.';
+      } catch (err) {
+        licenseError.value = `Cannot verify license with Sensus121 at ${apiBase.value}.`;
+      } finally {
         isLicenseChecking.value = false;
       }
     };
 
-    const applyLicense = (rawTier, key, holderName) => {
+    const applyLicense = (rawTier, key, holderName, quiet = false) => {
       const tier = normalizeTier(rawTier);
       license.value = { tier, key, holderName, valid: tier !== 'ECONOMY' };
       localStorage.setItem('sensus_tier', tier);
       localStorage.setItem('sensus_license_key', key);
       localStorage.setItem('sensus_holder_name', holderName);
-      licenseSuccess.value = `Activated: ${TIER_LABELS[tier] || tier}.`;
       isLicenseChecking.value = false;
+      if (quiet) return;
+      licenseSuccess.value = `Activated: ${TIER_LABELS[tier] || tier}.`;
       setTimeout(() => { showLicenseModal.value = false; }, 1400);
-    };
-
-    const activateDemoKey = (tier) => {
-      const demoMap = {
-        BUSINESS: 'SENSUS-DEMO-BUSINESS',
-        PRIORITY: 'SENSUS-PRIORITY-75K',
-        EXECUTIVE: 'SENSUS-DEMO-EXECUTIVE',
-        SELFHOST_LIFETIME: 'SENSUS-SELFHOST-120K',
-        SELFHOST_POWERFUL: 'SENSUS-SELFHOST-95K',
-        SELFHOST_STANDARD: 'SENSUS-SELFHOST-50K',
-        SELFHOST_LITE: 'SENSUS-SELFHOST-25K'
-      };
-      licenseInput.value = demoMap[tier] || 'SENSUS-DEMO-BUSINESS';
-      verifyAndActivateLicense();
     };
 
     const resetToFree = () => {
@@ -734,6 +704,24 @@ createApp({
       localStorage.setItem('sensus_tier', 'ECONOMY');
       localStorage.removeItem('sensus_license_key');
       localStorage.removeItem('sensus_holder_name');
+    };
+
+    const refreshStoredLicense = async () => {
+      const key = localStorage.getItem('sensus_license_key');
+      if (!key) { resetToFree(); return; }
+      try {
+        const res = await fetch(`${apiBase.value}/api/license/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ licenseKey: key })
+        });
+        const result = await res.json();
+        if (res.ok && result.valid) {
+          applyLicense(result.tier, key, result.details?.holder_name || 'Member Sensus121', true);
+          return;
+        }
+      } catch {}
+      resetToFree();
     };
 
     const selectAiModel = async (modelKey) => {
@@ -782,7 +770,7 @@ createApp({
       if (urlLicense && urlLicense.trim()) {
         licenseInput.value = urlLicense.trim().toUpperCase();
         verifyAndActivateLicense();
-      }
+      } else refreshStoredLicense();
 
       initMap();
       loadInitialData();
@@ -880,7 +868,6 @@ createApp({
       addKeyword,
       removeKeyword,
       verifyAndActivateLicense,
-      activateDemoKey,
       resetToFree
     };
   }

@@ -8,6 +8,7 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
+  normalizeMessageContent,
   useMultiFileAuthState,
   fetchLatestBaileysVersion
 } from '@whiskeysockets/baileys';
@@ -374,8 +375,11 @@ class WhatsAppService {
       // Message listening & real-time parsing
       this.sock.ev.on('messages.upsert', async ({ messages, type }) => {
         for (const msg of messages) {
-          if (!msg.message) continue;
-          await this.handleIncomingMessage(msg);
+          try {
+            await this.handleIncomingMessage(msg);
+          } catch (messageError) {
+            console.error(`[WhatsApp ${this.traceId || 'ingest'}] message handler failed; upsertType=${type}; messageId=${msg.key?.id || 'unknown'}; error=${messageError?.stack || messageError}`);
+          }
         }
       });
 
@@ -437,45 +441,53 @@ class WhatsAppService {
    * Handle incoming WhatsApp message
    */
   async handleIncomingMessage(msg) {
-    const from = msg.key.remoteJid;
-    const isGroup = from.endsWith('@g.us');
+    const from = msg.key?.remoteJid || '';
     const isNewsletter = from.endsWith('@newsletter');
+    if (!isNewsletter) {
+      if (from.endsWith('@g.us')) console.debug(`[WhatsApp ${this.traceId || 'ingest'}] ignored group message; messageId=${msg.key?.id || 'unknown'}`);
+      return;
+    }
 
-    // Extract text from conversation or extendedTextMessage
+    const message = normalizeMessageContent(msg.message);
+    if (!message) {
+      console.warn(`[WhatsApp ${this.traceId || 'ingest'}] ignored undecryptable/empty Channel message; messageId=${msg.key?.id || 'unknown'}`);
+      return;
+    }
+
+    // Unwrap common WhatsApp wrappers before reading supported census text/captions.
     const text =
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      msg.message.imageMessage?.caption ||
+      message.conversation ||
+      message.extendedTextMessage?.text ||
+      message.imageMessage?.caption ||
+      message.videoMessage?.caption ||
+      message.documentMessage?.caption ||
+      message.documentWithCaptionMessage?.message?.documentMessage?.caption ||
       '';
 
     if (!text || text.length < 5) return;
 
-    // Check if message is from a whitelisted channel or directly contains sensus keywords
-    const lowerText = text.toLowerCase();
-    const hasSensusKeywords = this.customKeywords.some(k => lowerText.includes(k));
-    const isWhitelisted = this.whitelistedChannels.has(from);
-
-    if (isGroup || isNewsletter) {
-      if (!isWhitelisted && !hasSensusKeywords) {
-        return; // Filter out non-railway messages
-      }
-    }
-
-    console.log(`[WhatsApp] Ingesting message from [${from}]: "${text.substring(0, 80)}..."`);
+    console.info(`[WhatsApp ${this.traceId || 'ingest'}] Channel census candidate; jid=${from}; messageId=${msg.key?.id || 'unknown'}; textLength=${text.length}`);
 
     // Parse the message using AI / Heuristic engine
-    const parsed = await parseRailwayMessage(text);
-    if (parsed) {
+    const rawTimestamp = msg.messageTimestamp;
+    const timestampSeconds = typeof rawTimestamp === 'number'
+      ? rawTimestamp
+      : typeof rawTimestamp?.toNumber === 'function' ? rawTimestamp.toNumber() : Number(rawTimestamp);
+    const receivedAt = Number.isFinite(timestampSeconds) && timestampSeconds > 0
+      ? new Date(timestampSeconds * 1000)
+      : new Date();
+    const parsed = await parseRailwayMessage(text, { receivedAt });
+    if (parsed && parsed.confidence >= 0.6) {
       const feedItem = {
         id: msg.key.id || `msg-${Date.now()}`,
-        source: isGroup ? 'WhatsApp Group' : isNewsletter ? 'WhatsApp Channel' : 'WhatsApp Direct',
-        sender: msg.pushName || 'Anon Railfan',
-        timestamp: new Date().toISOString(),
+        source: 'WhatsApp Channel',
+        sender: msg.pushName || msg.key?.participant || 'WhatsApp Channel',
+        timestamp: receivedAt.toISOString(),
         rawText: text,
         ...parsed
       };
 
-      console.log(`[Sensus121] Extracted: ${feedItem.train_no} (${feedItem.loco_no}) @ ${feedItem.station_name}`);
+      console.info(`[WhatsApp ${this.traceId || 'ingest'}] parsed Channel census; messageId=${feedItem.id}; confidence=${feedItem.confidence}; train=${feedItem.train_no}; loco=${feedItem.loco_no}; station=${feedItem.station_code}; time=${feedItem.time} WIB`);
 
       // Save to Supabase / local DB
       await saveSensusLog(feedItem);
@@ -484,6 +496,8 @@ class WhatsAppService {
       if (this.io) {
         this.io.emit('sensus:feed', feedItem);
       }
+    } else {
+      console.info(`[WhatsApp ${this.traceId || 'ingest'}] discarded non-census/low-confidence Channel message; messageId=${msg.key?.id || 'unknown'}; confidence=${parsed?.confidence ?? 0}; station=${parsed?.station_code || 'UNKNOWN'}`);
     }
   }
 

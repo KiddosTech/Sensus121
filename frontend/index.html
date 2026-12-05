@@ -230,7 +230,7 @@
         <div>
           <h2 class="section-heading" data-i18n="license.heading">Verify your Supabase license</h2>
           <p class="muted-text" style="font-size:var(--step-body);max-width:40ch;" data-i18n="license.desc">
-            Cloud Classes and Selfhost Editions are validated directly against the Supabase sensus_licenses table. Test a demo key or check your active license.
+            Cloud Classes and Selfhost Editions are validated against the Sensus121 license service. Enter an issued license key to check your plan.
           </p>
         </div>
 
@@ -244,19 +244,13 @@
               <span style="color:#9aa39a;font-size:13px;">POST /api/license/verify</span>
             </div>
             <div class="ui-body">
-              <div class="ui-chips">
-                <button type="button" class="ui-chip" data-license="SENSUS-DEMO-BUSINESS" data-i18n="license.demoBusiness">Business Demo</button>
-                <button type="button" class="ui-chip" data-license="SENSUS-PRIORITY-75K" data-i18n="license.demoPriority">Priority 5-Mo</button>
-                <button type="button" class="ui-chip" data-license="SENSUS-DEMO-EXECUTIVE" data-i18n="license.demoExecutive">Executive Demo</button>
-                <button type="button" class="ui-chip" data-license="SENSUS-SELFHOST-120K" data-i18n="license.demoSelfhost">Selfhost Lifetime</button>
-              </div>
               <div class="ui-input-row">
                 <label for="license-input" class="sr-only">License Key</label>
                 <input id="license-input" class="ui-input" type="text" placeholder="SENSUS-PRIORITY-75K">
                 <button id="license-verify-btn" type="button" class="btn btn-accent" data-i18n="license.verifyBtn">Verify Key</button>
               </div>
               <div id="license-result" style="background-color:#070d08;border:1px solid #223824;border-radius:6px;padding:14px;color:#9aa39a;" data-i18n="license.placeholder">
-                Select a sample key or enter your Supabase license key above.
+                Enter your Sensus121 license key above.
               </div>
             </div>
           </div>

@@ -13,7 +13,11 @@ dotenv.config();
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
-const ALLOW_DEMO_KEYS = process.env.ALLOW_DEMO_KEYS === 'true' || process.env.NODE_ENV !== 'production';
+const REVOKED_DEMO_KEYS = new Set([
+  'SENSUS-DEMO-BUSINESS', 'SENSUS-DEMO-PRO', 'SENSUS-PRIORITY-75K',
+  'SENSUS-DEMO-EXECUTIVE', 'SENSUS-VIP-ACCESS', 'SENSUS-SELFHOST-120K',
+  'SENSUS-SELFHOST-95K', 'SENSUS-SELFHOST-50K', 'SENSUS-SELFHOST-25K'
+]);
 
 let supabase = null;
 let isConnected = false;
@@ -151,82 +155,9 @@ export function normalizeTierName(rawTier) {
   return t;
 }
 
-// In-memory fallback database for local dev / sandbox mode
+// In-memory fallback store is intentionally empty: paid access requires a verified license.
 const fallbackDB = {
-  licenses: [
-    {
-      key: 'SENSUS-DEMO-BUSINESS',
-      tier: 'BUSINESS',
-      active: true,
-      holder_name: 'Demo Business Class',
-      expires_at: '2027-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    },
-    {
-      key: 'SENSUS-DEMO-PRO',
-      tier: 'BUSINESS',
-      active: true,
-      holder_name: 'Demo Business Class (Legacy Pro)',
-      expires_at: '2027-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    },
-    {
-      key: 'SENSUS-PRIORITY-75K',
-      tier: 'PRIORITY',
-      active: true,
-      holder_name: 'Demo Priority Class (5 Months)',
-      expires_at: '2027-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    },
-    {
-      key: 'SENSUS-DEMO-EXECUTIVE',
-      tier: 'EXECUTIVE',
-      active: true,
-      holder_name: 'Demo Executive Class',
-      expires_at: '2030-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    },
-    {
-      key: 'SENSUS-VIP-ACCESS',
-      tier: 'EXECUTIVE',
-      active: true,
-      holder_name: 'Ahmad Ilham Kurniawan (Executive)',
-      expires_at: '2030-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    },
-    {
-      key: 'SENSUS-SELFHOST-120K',
-      tier: 'SELFHOST_LIFETIME',
-      active: true,
-      holder_name: 'Selfhost One-Time Payment',
-      expires_at: '2099-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    },
-    {
-      key: 'SENSUS-SELFHOST-95K',
-      tier: 'SELFHOST_POWERFUL',
-      active: true,
-      holder_name: 'Selfhost Powerful Edition',
-      expires_at: '2027-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    },
-    {
-      key: 'SENSUS-SELFHOST-50K',
-      tier: 'SELFHOST_STANDARD',
-      active: true,
-      holder_name: 'Selfhost Standard Edition',
-      expires_at: '2027-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    },
-    {
-      key: 'SENSUS-SELFHOST-25K',
-      tier: 'SELFHOST_LITE',
-      active: true,
-      holder_name: 'Selfhost Lite Edition',
-      expires_at: '2027-12-31T23:59:59Z',
-      created_at: new Date().toISOString()
-    }
-  ],
+  licenses: [],
   channels: [],
   logs: []
 };
@@ -254,6 +185,9 @@ export async function verifyLicense(licenseKey) {
   }
 
   const cleanKey = licenseKey.trim().toUpperCase();
+  if (REVOKED_DEMO_KEYS.has(cleanKey)) {
+    return { valid: false, tier: 'ECONOMY', error: 'Demo licenses have been retired. Use a paid license issued by Sensus121.' };
+  }
 
   if (isConnected && supabase) {
     try {
@@ -265,9 +199,7 @@ export async function verifyLicense(licenseKey) {
         .single();
 
       if (error || !data) {
-        if (!ALLOW_DEMO_KEYS) {
-          return { valid: false, tier: 'FREE', error: 'Lisensi tidak ditemukan atau telah kedaluwarsa.' };
-        }
+        return { valid: false, tier: 'ECONOMY', error: 'Lisensi tidak ditemukan atau telah kedaluwarsa.' };
       } else {
         const isExpired = data.expires_at && new Date(data.expires_at) < new Date();
         if (isExpired) {
@@ -291,7 +223,7 @@ export async function verifyLicense(licenseKey) {
     }
   }
 
-  if (isConnected && !ALLOW_DEMO_KEYS) {
+  if (isConnected) {
     return { valid: false, tier: 'ECONOMY', error: 'Lisensi tidak valid. Hubungi admin untuk aktivasi via GoPay.' };
   }
 

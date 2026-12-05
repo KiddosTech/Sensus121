@@ -97,75 +97,7 @@ const DEFAULT_STATIONS = [
   { code: 'KB', name: 'Kotabumi', city: 'Lampung Utara', daop: 'Divre IV Tanjungkarang', lat: -4.82528, lng: 104.88722 }
 ];
 
-const DEMO_FEEDS = [
-  {
-    id: 'demo-1',
-    train_no: 'KA 1',
-    train_name: 'Argo Bromo Anggrek',
-    loco_no: 'CC 206 13 55',
-    station_code: 'GMR',
-    station_name: 'Gambir',
-    daop: 'Daop 1 Jakarta',
-    lat: -6.17666,
-    lng: 106.83056,
-    status: 'Berangkat',
-    notes: 'CC 206 13 55 dinas KA 1 Argo Bromo Anggrek lepas Stasiun Gambir (GMR) tepat waktu',
-    time: '20:15',
-    source: 'WhatsApp Sensus Daop 1',
-    sender: 'Railfan Gambir'
-  },
-  {
-    id: 'demo-2',
-    train_no: 'KA 424',
-    train_name: 'Commuter Line Dhoho',
-    loco_no: 'CC 201 83 25',
-    station_code: 'KRN',
-    station_name: 'Krian',
-    daop: 'Daop 8 Surabaya',
-    lat: -7.41167,
-    lng: 112.58028,
-    status: 'Langsung (Ls)',
-    notes: 'KA 424 Commuter Line Dhoho bawa CC 201 83 25 Ls Stasiun Krian jam 14.15 aman',
-    time: '14:15',
-    source: 'WhatsApp Sensus Daop 8',
-    sender: 'Spoor 8 Crew'
-  },
-  {
-    id: 'demo-3',
-    train_no: 'KA 75',
-    train_name: 'Pandalungan',
-    loco_no: 'CC 203 98 04',
-    station_code: 'SMT',
-    station_name: 'Semarang Tawang',
-    daop: 'Daop 4 Semarang',
-    lat: -6.96444,
-    lng: 110.42833,
-    status: 'Tiba / Masuk Jalur',
-    notes: 'KA 75 Pandalungan masuk jalur 4 Semarang Tawang ditarik CC 203 98 04',
-    time: '20:45',
-    source: 'WhatsApp Sensus Daop 4',
-    sender: 'Railfan Tawang'
-  },
-  {
-    id: 'demo-4',
-    train_no: 'KA 134',
-    train_name: 'Lodaya',
-    loco_no: 'CC 206 13 01',
-    station_code: 'SLO',
-    station_name: 'Solo Balapan',
-    daop: 'Daop 6 Yogyakarta',
-    lat: -7.55833,
-    lng: 110.82139,
-    status: 'Tiba',
-    notes: 'KA 134 Lodaya tiba jalur 4 Solo Balapan ditarik CC 206 13 01',
-    time: '21:10',
-    source: 'WhatsApp Sensus Daop 6',
-    sender: 'Railfan Solo'
-  }
-];
-
 // Attach cleanly to window global
 if (typeof window !== 'undefined') {
   window.SENSUS_DEFAULT_STATIONS = DEFAULT_STATIONS;
-  window.SENSUS_DEMO_FEEDS = DEMO_FEEDS;
 }

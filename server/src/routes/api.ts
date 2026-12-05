@@ -51,12 +51,12 @@ apiRouter.get('/whatsapp/status', (req, res) => {
 });
 
 apiRouter.post('/whatsapp/pair', async (req, res) => {
-  const { phoneNumber, tier } = req.body;
+  const { phoneNumber } = req.body;
   if (!phoneNumber) {
     return res.status(400).json({ error: 'Nomor telepon wajib diisi (contoh: 628123456789).' });
   }
   try {
-    const result = await whatsAppService.requestPairingCode(phoneNumber, tier);
+    const result = await whatsAppService.requestPairingCode(phoneNumber);
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -67,7 +67,7 @@ apiRouter.post('/whatsapp/qr', async (req, res) => {
   const requestId = randomUUID();
   console.info(`[API-QR ${requestId}] QR request received; tier=${req.body?.tier || 'ECONOMY'}`);
   try {
-    const result = await whatsAppService.requestQrCode(req.body?.tier, requestId);
+    const result = await whatsAppService.requestQrCode(null, requestId);
     console.info(`[API-QR ${requestId}] completed; status=${result.status?.status || (result.alreadyConnected ? 'CONNECTED' : 'QR_READY')}`);
     res.json(result);
   } catch (err) {
@@ -77,6 +77,10 @@ apiRouter.post('/whatsapp/qr', async (req, res) => {
 });
 
 apiRouter.post('/whatsapp/tier', (req, res) => {
+  const expectedSecret = process.env.ADMIN_SECRET_KEY;
+  if (!expectedSecret || req.body?.adminSecret !== expectedSecret) {
+    return res.status(403).json({ error: 'Tier changes require an authorized administrator.' });
+  }
   const { tier } = req.body;
   whatsAppService.setActiveTier(tier || 'ECONOMY');
   res.json({ success: true, status: whatsAppService.getStatus() });
@@ -144,9 +148,9 @@ apiRouter.post('/license/verify', async (req, res) => {
 
 apiRouter.post('/license/activate', async (req, res) => {
   const { licenseKey, tier, holderName, adminSecret } = req.body;
-  const expectedSecret = process.env.ADMIN_SECRET_KEY || 'sensus121-super-secret-admin-key';
+  const expectedSecret = process.env.ADMIN_SECRET_KEY;
 
-  if (adminSecret !== expectedSecret) {
+  if (!expectedSecret || adminSecret !== expectedSecret) {
     return res.status(403).json({ error: 'Akses ditolak: Admin secret key salah.' });
   }
 
@@ -156,9 +160,9 @@ apiRouter.post('/license/activate', async (req, res) => {
 
 apiRouter.get('/license/list', async (req, res) => {
   const adminSecret = req.headers['x-admin-secret'] || req.query.adminSecret;
-  const expectedSecret = process.env.ADMIN_SECRET_KEY || 'sensus121-super-secret-admin-key';
+  const expectedSecret = process.env.ADMIN_SECRET_KEY;
 
-  if (adminSecret !== expectedSecret) {
+  if (!expectedSecret || adminSecret !== expectedSecret) {
     return res.status(403).json({ error: 'Akses ditolak: Admin secret key salah.' });
   }
 
@@ -168,9 +172,9 @@ apiRouter.get('/license/list', async (req, res) => {
 
 apiRouter.post('/license/revoke', async (req, res) => {
   const { licenseKey, adminSecret } = req.body;
-  const expectedSecret = process.env.ADMIN_SECRET_KEY || 'sensus121-super-secret-admin-key';
+  const expectedSecret = process.env.ADMIN_SECRET_KEY;
 
-  if (adminSecret !== expectedSecret) {
+  if (!expectedSecret || adminSecret !== expectedSecret) {
     return res.status(403).json({ error: 'Akses ditolak: Admin secret key salah.' });
   }
 

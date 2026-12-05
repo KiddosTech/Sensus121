@@ -93,12 +93,11 @@ export const INDONESIAN_STATIONS = [
   { code: 'KB', name: 'Kotabumi', city: 'Lampung Utara', daop: 'Divre IV Tanjungkarang', lat: -4.82528, lng: 104.88722 }
 ];
 
-export function findStation(query) {
+export function findStation(query: string | null | undefined) {
   if (!query) return null;
-  let q = query.trim().toUpperCase().replace(/^[("'\s]+|[)"'\s]+$/g, '');
-  
-  // Strip common prefixes
-  q = q.replace(/^(?:STASIUN|STA\.?)\s+/i, '').trim();
+  let q = query.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+  q = q.replace(/^(?:STASIUN|STA\.?)\s+/, '').replace(/\s+(?:STATION|STASIUN)$/, '');
+  q = q.replace(/^[\s("']+|[\s)"'.:,;]+$/g, '').replace(/\s+/g, ' ');
 
   // Ignore reserved railway keywords
   const reserved = ['KA', 'CC', 'BB', 'KRD', 'KRL', 'LS', 'BHO', 'KLB', 'PLB', 'JAM', 'JALUR', 'DIP'];
@@ -108,24 +107,8 @@ export function findStation(query) {
   let match = INDONESIAN_STATIONS.find(s => s.code === q);
   if (match) return match;
 
-  // 2. Exact station name match
-  match = INDONESIAN_STATIONS.find(s => s.name.toUpperCase() === q);
+  // 2. Exact station name match only; fuzzy city/substrings can put trains in the wrong region.
+  match = INDONESIAN_STATIONS.find(s => s.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase() === q);
   if (match) return match;
-
-  // 3. Name inclusion (e.g. "Gambir" in "Stasiun Gambir" or vice versa)
-  if (q.length >= 3) {
-    match = INDONESIAN_STATIONS.find(s => {
-      const sName = s.name.toUpperCase();
-      return sName.includes(q) || q.includes(sName);
-    });
-    if (match) return match;
-  }
-
-  // 4. Exact or high-confidence city match (require >= 4 chars to prevent false positives)
-  if (q.length >= 4) {
-    match = INDONESIAN_STATIONS.find(s => s.city.toUpperCase() === q || s.city.toUpperCase().includes(q));
-    if (match) return match;
-  }
-
   return null;
 }
