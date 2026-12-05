@@ -65,6 +65,9 @@ class WhatsAppService {
     this.activeTier = 'ECONOMY';
     this.whitelistedChannels = new Map();
     this._pairReadyResolver = null;
+    this.qrLoginRequested = false;
+    this.qrAuthResetAttempted = false;
+    this.authRegistered = false;
     this.customKeywords = (process.env.CHANNEL_KEYWORDS || '')
       .split(',')
       .map(k => k.trim().toLowerCase())
@@ -192,6 +195,8 @@ class WhatsAppService {
     this.phoneNumber = null;
     this.qrCodeDataUrl = null;
     this.pairingCode = null;
+    this.qrLoginRequested = true;
+    this.qrAuthResetAttempted = false;
     if (this.sock) {
       try { this.sock.end(undefined); } catch {}
       this.sock = null;
@@ -215,6 +220,7 @@ class WhatsAppService {
       }
 
       const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+      this.authRegistered = Boolean(state.creds.registered);
       const { version } = await fetchLatestBaileysVersion();
 
       console.log(`[WhatsApp] Initializing Baileys v${version.join('.')}...`);
@@ -244,6 +250,7 @@ class WhatsAppService {
           try {
             this.qrCodeDataUrl = await QRCode.toDataURL(qr);
             this.status = 'QR_READY';
+            this.qrLoginRequested = false;
             console.log('[WhatsApp] New QR code generated.');
             this.broadcastStatus();
           } catch (e) {
@@ -252,11 +259,25 @@ class WhatsAppService {
         }
 
         if (connection === 'close') {
-          const shouldReconnect =
-            lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
+          const disconnectCode = lastDisconnect?.error?.output?.statusCode;
+          const wasLoggedOut = disconnectCode === DisconnectReason.loggedOut;
+          const shouldReconnect = !wasLoggedOut;
           console.log(
-            `[WhatsApp] Connection closed. Reason: ${lastDisconnect?.error?.message}. Reconnecting: ${shouldReconnect}`
+            `[WhatsApp] Connection closed. Reason: ${lastDisconnect?.error?.message}. Code: ${disconnectCode ?? 'unknown'}. Reconnecting: ${shouldReconnect}`
           );
+
+          if (wasLoggedOut && this.qrLoginRequested && this.authRegistered && !this.qrAuthResetAttempted) {
+            console.warn('[WhatsApp] Stored session is logged out; clearing stale auth and retrying QR login once.');
+            this.qrAuthResetAttempted = true;
+            this.authRegistered = false;
+            this.sock = null;
+            if (fs.existsSync(AUTH_DIR)) fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+            this.status = 'CONNECTING';
+            this.broadcastStatus();
+            setTimeout(() => this.initSocket(), 250);
+            return;
+          }
+
           this.status = 'DISCONNECTED';
           this.qrCodeDataUrl = null;
           this.pairingCode = null;
@@ -268,6 +289,8 @@ class WhatsAppService {
         } else if (connection === 'open') {
           console.log('[WhatsApp] Successfully connected to WhatsApp Web multi-device!');
           this.status = 'CONNECTED';
+          this.authRegistered = true;
+          this.qrLoginRequested = false;
           this.qrCodeDataUrl = null;
           this.pairingCode = null;
           this.broadcastStatus();

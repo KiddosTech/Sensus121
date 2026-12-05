@@ -56,6 +56,8 @@ createApp({
 
     // Backend URL (always use current origin in HTTP/HTTPS production)
     const getInitialApiBase = () => {
+      const configuredBase = window.SENSUS_API_BASE || document.querySelector('meta[name="sensus-api-base"]')?.content;
+      if (configuredBase) return configuredBase.trim().replace(/\/$/, '');
       if (window.location.protocol === 'file:') {
         return 'http://localhost:4000';
       }
@@ -597,9 +599,15 @@ createApp({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ tier: license.value.tier })
         });
-        const data = await res.json();
+        let data;
+        try {
+          data = await res.json();
+        } catch {
+          pairError.value = `Backend returned HTTP ${res.status} without JSON. Deploy the current server code and proxy /api to the Bun process.`;
+          return null;
+        }
         if (!res.ok || data.error) {
-          pairError.value = data.error || 'Failed to generate WhatsApp QR code.';
+          pairError.value = data.error || `Backend returned HTTP ${res.status}.`;
           return null;
         }
         if (data.status) waStatus.value = data.status;
@@ -610,7 +618,7 @@ createApp({
         }
         return data;
       } catch (err) {
-        pairError.value = 'Cannot reach Sensus121 backend server.';
+        pairError.value = `Cannot reach backend at ${apiBase.value}. Check the URL, PM2 process, and reverse proxy.`;
         return null;
       } finally {
         isPairingLoading.value = false;
