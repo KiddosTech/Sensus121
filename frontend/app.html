@@ -41,7 +41,7 @@
   </script>
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="./src/style.css?v=20261204-1">
+  <link rel="stylesheet" href="./src/style.css?v=20261205-1">
 </head>
 <body class="bg-railway-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col antialiased select-none md:select-auto">
 
@@ -50,19 +50,16 @@
     <div v-if="!isSetupComplete" class="fixed inset-0 z-[70] bg-railway-950/95 flex items-center justify-center p-4 overflow-y-auto">
       <section class="bg-railway-900 border border-railway-border rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
         <h1 class="font-extrabold text-white text-lg">Sensus121 Setup &amp; Login</h1>
-        <p class="text-xs text-slate-400">Connect your WhatsApp number to start live railway monitoring.</p>
-        <label class="block text-xs font-semibold">WhatsApp number
-          <input v-model="setupWaPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="628123456789" class="mt-1 w-full bg-railway-800 border border-railway-border rounded-lg px-3 py-3 text-base text-white">
-        </label>
+        <p class="text-xs text-slate-400">Scan a QR code with the WhatsApp account you want Sensus121 to monitor.</p>
         <label class="block text-xs font-semibold">License key (optional)
           <input v-model="setupLicenseKey" type="text" placeholder="Economy Class by default" class="mt-1 w-full bg-railway-800 border border-railway-border rounded-lg px-3 py-3 text-base text-white">
         </label>
-        <div v-if="waStatus.pairingCode" class="text-center bg-cyan-950 border border-cyan-700 p-4 rounded-xl">
-          <p class="text-xs text-cyan-200">Enter this in WhatsApp Ã¢â€ â€™ Linked Devices Ã¢â€ â€™ Link with phone number</p>
-          <strong class="font-mono text-2xl tracking-widest">{{ waStatus.pairingCode }}</strong>
+        <div v-if="waStatus.qrCodeDataUrl && waStatus.status === 'QR_READY'" class="text-center bg-white p-3 rounded-xl">
+          <img :src="waStatus.qrCodeDataUrl" alt="Scan with WhatsApp to link Sensus121" class="mx-auto w-56 h-56 max-w-full">
+          <p class="mt-2 text-xs text-slate-700">WhatsApp &rarr; Linked devices &rarr; Link a device</p>
         </div>
         <p v-if="setupError" class="text-xs text-red-300">{{ setupError }}</p>
-        <button @click="completeSetupAndPair" :disabled="isPairingLoading" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-lg disabled:opacity-50">{{ isPairingLoading ? 'Requesting codeÃ¢â‚¬Â¦' : 'Login with WhatsApp' }}</button>
+        <button @click="completeSetupAndPair" :disabled="isPairingLoading" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-lg disabled:opacity-50">{{ isPairingLoading ? 'Preparing QR…' : (waStatus.qrCodeDataUrl ? 'Refresh QR Code' : 'Show WhatsApp QR Code') }}</button>
       </section>
     </div>
 
@@ -245,6 +242,10 @@
         </button>
       </div>
     </header>
+
+    <div v-if="!isOnline" role="status" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] rounded-full border border-amber-700 bg-amber-950 px-4 py-2 text-xs text-amber-100 shadow-lg">
+      Offline — cached stations remain available; live WhatsApp feeds resume when connected.
+    </div>
 
     <!-- FREE TIER AD BANNER (Automatically hidden upon Business / Priority / Executive / Selfhost activation) -->
     <div v-if="isAdVisible" class="bg-gradient-to-r from-amber-950/80 via-slate-900 to-cyan-950/80 border-b border-amber-900/50 px-3 py-1.5 flex items-center justify-between text-xs z-30 shrink-0">
@@ -535,37 +536,14 @@
           </div>
         </div>
 
-        <!-- QR Code display if available -->
-        <div v-if="waStatus.qrCodeDataUrl && waStatus.status === 'QR_READY'" class="text-center py-2 bg-white rounded-xl p-3">
-          <p class="text-slate-900 text-xs font-bold mb-2">Pindai QR ini di WhatsApp Web:</p>
-          <img :src="waStatus.qrCodeDataUrl" alt="WhatsApp QR Code" class="mx-auto w-48 h-48 rounded">
+        <div v-if="waStatus.qrCodeDataUrl && waStatus.status === 'QR_READY'" class="text-center bg-white p-3 rounded-xl">
+          <img :src="waStatus.qrCodeDataUrl" alt="Scan with WhatsApp to link Sensus121" class="mx-auto w-56 h-56 max-w-full">
+          <p class="mt-2 text-xs text-slate-700">WhatsApp &rarr; Linked devices &rarr; Link a device</p>
         </div>
-
-        <!-- Pairing Code Display if generated -->
-        <div v-if="waStatus.pairingCode" class="text-center bg-cyan-950 border border-cyan-800 p-4 rounded-xl">
-          <p class="text-cyan-200 text-xs font-medium mb-1">Kode Pairing WhatsApp Anda:</p>
-          <div class="font-mono text-2xl font-black text-white tracking-widest">{{ waStatus.pairingCode }}</div>
-          <p class="text-slate-400 text-[11px] mt-2">Buka WhatsApp > Perangkat Tertaut > Tautkan dengan nomor telepon, lalu masukkan kode ini.</p>
-        </div>
-
-        <!-- Request Pairing Code Input -->
-        <div v-if="waStatus.status !== 'CONNECTED'" class="space-y-2">
-          <label class="text-xs text-slate-300 font-semibold">Tautkan dengan Nomor HP (Pairing Code):</label>
-          <div class="flex space-x-2">
-            <input 
-              v-model="pairPhoneInput" 
-              type="text" 
-              placeholder="Contoh: 628123456789" 
-              class="flex-1 bg-railway-800 border border-railway-border rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
-            />
-            <button 
-              @click="requestPairingCode" 
-              :disabled="isPairingLoading" 
-              class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-lg text-xs transition disabled:opacity-50">
-              {{ isPairingLoading ? 'Memproses...' : 'Dapatkan Kode' }}
-            </button>
-          </div>
-        </div>
+        <p v-if="pairError" class="text-xs text-red-300">{{ pairError }}</p>
+        <button v-if="waStatus.status !== 'CONNECTED'" @click="requestQrCode" :disabled="isPairingLoading" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-lg disabled:opacity-50">
+          {{ isPairingLoading ? 'Preparing QR…' : 'Generate WhatsApp QR Code' }}
+        </button>
 
         <!-- Close button -->
         <div class="flex space-x-2 pt-2 border-t border-railway-border">
@@ -997,7 +975,6 @@
       </div>
     </div>
 
-    <!-- MODAL 5: TEST / SIMULATION INGEST SENSUS -->
   </div>
 
   <!-- Dependencies CDNs -->
@@ -1010,6 +987,6 @@
   <!-- Embedded Stations Data (Non-module compatibility for file:// and http://) -->
   <script src="./src/stationsData.js?v=20261204-1"></script>
   <!-- Application Script -->
-  <script src="./src/app.js?v=20261204-1"></script>
+  <script src="./src/app.js?v=20261205-1"></script>
 </body>
 </html>

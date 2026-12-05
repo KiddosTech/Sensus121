@@ -35,6 +35,7 @@ const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
 createApp({
   setup() {
     const activeTab = ref('map'); // 'map' | 'feed' | 'stations' | 'websearch'
+    const isOnline = ref(navigator.onLine);
 
     // Data lists (no prototype feeds — populated live after WhatsApp login)
     const feeds = ref([]);
@@ -63,9 +64,7 @@ createApp({
     const apiBase = ref(getInitialApiBase());
 
     // First-time PWA Setup & WhatsApp Login state
-    const userWaPhone = ref(localStorage.getItem('sensus_user_wa') || '');
     const isSetupComplete = ref(false);
-    const setupWaPhone = ref(userWaPhone.value);
     const setupLicenseKey = ref('');
     const setupError = ref('');
     const pairError = ref('');
@@ -75,12 +74,11 @@ createApp({
       status: 'DISCONNECTED',
       qrCodeDataUrl: null,
       pairingCode: null,
-      phoneNumber: userWaPhone.value || null,
+      phoneNumber: null,
       channelLimit: 5,
       whitelistedCount: 0,
       keywords: ['sensus', 'census', 'daop', 'divre', 'spoor', 'railway', 'kereta api', 'ka']
     });
-    const pairPhoneInput = ref(userWaPhone.value || '');
     const newKeywordInput = ref('');
     const isPairingLoading = ref(false);
 
@@ -590,31 +588,25 @@ createApp({
     };
 
     // Pairing
-    const requestPairingCode = async (overridePhone) => {
-      const targetPhone = (typeof overridePhone === 'string' ? overridePhone : pairPhoneInput.value || '').trim();
-      if (!targetPhone) {
-        pairError.value = 'Enter your WhatsApp number (e.g. 628123456789).';
-        return null;
-      }
+    const requestQrCode = async () => {
       pairError.value = '';
       isPairingLoading.value = true;
       try {
-        const res = await fetch(`${apiBase.value}/api/whatsapp/pair`, {
+        const res = await fetch(`${apiBase.value}/api/whatsapp/qr`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phoneNumber: targetPhone, tier: license.value.tier })
+          body: JSON.stringify({ tier: license.value.tier })
         });
         const data = await res.json();
         if (!res.ok || data.error) {
-          pairError.value = data.error || 'Failed to generate pairing code.';
+          pairError.value = data.error || 'Failed to generate WhatsApp QR code.';
           return null;
         }
-        if (data.pairingCode) {
-          waStatus.value.pairingCode = data.pairingCode;
-          waStatus.value.phoneNumber = data.phoneNumber;
-        }
+        if (data.status) waStatus.value = data.status;
+        if (data.qrCodeDataUrl) waStatus.value.qrCodeDataUrl = data.qrCodeDataUrl;
         if (data.alreadyConnected) {
           waStatus.value.status = 'CONNECTED';
+          isSetupComplete.value = true;
         }
         return data;
       } catch (err) {
@@ -625,35 +617,16 @@ createApp({
       }
     };
 
-    // First-Time Setup & WhatsApp Login
+    // First-Time Setup & WhatsApp QR Login
     const completeSetupAndPair = async () => {
       setupError.value = '';
-      const rawPhone = (setupWaPhone.value || '').trim();
-      const digits = rawPhone.replace(/[^0-9]/g, '');
-      if (digits.length < 10) {
-        setupError.value = 'Please enter a valid WhatsApp number (e.g. 628123456789 or 08123456789).';
-        return;
-      }
-
       if (setupLicenseKey.value && setupLicenseKey.value.trim()) {
         licenseInput.value = setupLicenseKey.value.trim().toUpperCase();
         await verifyAndActivateLicense();
       }
-
-      const normalized = digits.startsWith('0') ? '62' + digits.slice(1) : digits;
-      userWaPhone.value = normalized;
-      pairPhoneInput.value = normalized;
-      localStorage.setItem('sensus_user_wa', normalized);
-      const pairRes = await requestPairingCode(normalized);
-      if (pairRes && pairRes.alreadyConnected) {
-          isSetupComplete.value = true;
-          localStorage.setItem('sensus_setup_done', 'true');
-          loadInitialData();
-      } else if (pairError.value) {
-        setupError.value = pairError.value;
-      } else if (pairRes?.pairingCode) {
-        setupError.value = 'Enter the code in WhatsApp → Linked Devices → Link with phone number. This screen will continue after WhatsApp connects.';
-      }
+      const result = await requestQrCode();
+      if (!result && pairError.value) setupError.value = pairError.value;
+      if (result?.alreadyConnected) loadInitialData();
     };
 
     const logoutAndResetSetup = async () => {
@@ -661,9 +634,6 @@ createApp({
         await fetch(`${apiBase.value}/api/whatsapp/logout`, { method: 'POST' });
       } catch {}
       localStorage.removeItem('sensus_setup_done');
-      localStorage.removeItem('sensus_user_wa');
-      userWaPhone.value = '';
-      setupWaPhone.value = '';
       waStatus.value.status = 'DISCONNECTED';
       waStatus.value.pairingCode = null;
       feeds.value = [];
@@ -785,6 +755,8 @@ createApp({
     });
 
     onMounted(() => {
+      window.addEventListener('online', () => { isOnline.value = true; });
+      window.addEventListener('offline', () => { isOnline.value = false; });
       // Auto-purge stale browser service worker caches
       if ('caches' in window) {
         caches.keys().then(keys => {
@@ -821,14 +793,24 @@ createApp({
       });
 
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js?v=2.3').then(reg => {
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let reloadingForUpdate = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (hadController && !reloadingForUpdate) {
+            reloadingForUpdate = true;
+            window.location.reload();
+          }
+        });
+        navigator.serviceWorker.register('./sw.js?v=3.1').then(reg => {
           reg.update();
+          window.setInterval(() => reg.update(), 60 * 60 * 1000);
         }).catch(() => {});
       }
     });
 
     return {
       activeTab,
+      isOnline,
       feeds,
       stations,
       searchQuery,
@@ -845,15 +827,12 @@ createApp({
       executeWebSearch,
       searchQuickTerm,
       waStatus,
-      userWaPhone,
       isSetupComplete,
-      setupWaPhone,
       setupLicenseKey,
       setupError,
       pairError,
       completeSetupAndPair,
       logoutAndResetSetup,
-      pairPhoneInput,
       newKeywordInput,
       isPairingLoading,
       license,
@@ -889,7 +868,7 @@ createApp({
       focusRegion,
       flyToStation,
       flyToLoco,
-      requestPairingCode,
+      requestQrCode,
       addKeyword,
       removeKeyword,
       verifyAndActivateLicense,

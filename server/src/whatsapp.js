@@ -182,6 +182,32 @@ class WhatsAppService {
     };
   }
 
+  async requestQrCode(tier = null) {
+    if (tier) this.activeTier = tier.trim().toUpperCase();
+    if (this.status === 'CONNECTED') return { success: true, alreadyConnected: true, status: this.getStatus() };
+    if (this.status === 'QR_READY' && this.qrCodeDataUrl) {
+      return { success: true, qrCodeDataUrl: this.qrCodeDataUrl, status: this.getStatus() };
+    }
+
+    this.phoneNumber = null;
+    this.qrCodeDataUrl = null;
+    this.pairingCode = null;
+    if (this.sock) {
+      try { this.sock.end(undefined); } catch {}
+      this.sock = null;
+    }
+
+    await this.initSocket();
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      if (this.qrCodeDataUrl) return { success: true, qrCodeDataUrl: this.qrCodeDataUrl, status: this.getStatus() };
+      if (this.status === 'CONNECTED') return { success: true, alreadyConnected: true, status: this.getStatus() };
+      if (this.status === 'ERROR') break;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    throw new Error('WhatsApp QR code is not ready. Please retry in a moment.');
+  }
+
   async initSocket() {
     try {
       if (!fs.existsSync(AUTH_DIR)) {

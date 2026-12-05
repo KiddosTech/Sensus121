@@ -4,7 +4,7 @@
  * Copyright © Ahmad Ilham Kurniawan 2026. All rights reserved.
  */
 
-const CACHE_NAME = 'sensus121-cache-v3.0';
+const CACHE_NAME = 'sensus121-cache-v3.1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -13,6 +13,10 @@ self.addEventListener('install', (event) => {
     })
   );
   self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {

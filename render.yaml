@@ -11,6 +11,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: AUTO_RECONNECT
+        value: "true"
       - key: PORT
         value: 10000
       - key: APP_URL

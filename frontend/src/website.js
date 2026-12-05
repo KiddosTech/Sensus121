@@ -513,9 +513,19 @@ let deferredPrompt = window.__sensusDeferredPrompt || null;
 let swRegistration = null;
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').then((reg) => {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloadingForUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloadingForUpdate) {
+      reloadingForUpdate = true;
+      window.location.reload();
+    }
+  });
+  navigator.serviceWorker.register('/sw.js?v=3.1').then((reg) => {
     swRegistration = reg;
     updatePwaStatusUI();
+    reg.update();
+    window.setInterval(() => reg.update(), 60 * 60 * 1000);
   }).catch(() => {});
 }
 
@@ -894,6 +904,29 @@ function renderFaqList() {
 
 // --- Init ---
 document.addEventListener('DOMContentLoaded', () => {
+  const progress = document.createElement('div');
+  progress.className = 'reading-progress';
+  progress.setAttribute('aria-hidden', 'true');
+  document.body.append(progress);
+  const updateProgress = () => {
+    const range = document.documentElement.scrollHeight - window.innerHeight;
+    progress.style.transform = `scaleX(${range > 0 ? window.scrollY / range : 0})`;
+  };
+  window.addEventListener('scroll', updateProgress, { passive: true });
+  window.addEventListener('resize', updateProgress);
+  updateProgress();
+
+  const networkNotice = document.createElement('div');
+  networkNotice.className = 'network-notice';
+  networkNotice.setAttribute('role', 'status');
+  networkNotice.setAttribute('aria-live', 'polite');
+  networkNotice.textContent = currentLang === 'id' ? 'Koneksi internet terputus' : 'Internet connection lost';
+  document.body.append(networkNotice);
+  const updateNetworkNotice = () => networkNotice.classList.toggle('is-visible', !navigator.onLine);
+  window.addEventListener('online', updateNetworkNotice);
+  window.addEventListener('offline', updateNetworkNotice);
+  updateNetworkNotice();
+
   const langSelect = document.getElementById('lang-select');
   if (langSelect) {
     langSelect.value = langMode;

@@ -23,7 +23,7 @@
       window.__sensusDeferredPrompt = e;
     });
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(function () {});
+      navigator.serviceWorker.register('/sw.js?v=3.1').catch(function () {});
     }
   </script>
 
@@ -32,7 +32,7 @@
   <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
   <link href="https://api.fontshare.com/v2/css?f[]=clash-grotesk@400,500&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="/src/website.css">
+  <link rel="stylesheet" href="/src/website.css?v=20261205-1">
 </head>
 <body>
 
@@ -329,6 +329,6 @@
     </div>
   </div>
 
-  <script src="/src/website.js"></script>
+  <script src="/src/website.js?v=20261205-1"></script>
 </body>
 </html>

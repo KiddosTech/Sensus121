@@ -62,6 +62,15 @@ apiRouter.post('/whatsapp/pair', async (req, res) => {
   }
 });
 
+apiRouter.post('/whatsapp/qr', async (req, res) => {
+  try {
+    const result = await whatsAppService.requestQrCode(req.body?.tier);
+    res.json(result);
+  } catch (err) {
+    res.status(503).json({ error: err.message });
+  }
+});
+
 apiRouter.post('/whatsapp/tier', (req, res) => {
   const { tier } = req.body;
   whatsAppService.setActiveTier(tier || 'ECONOMY');
