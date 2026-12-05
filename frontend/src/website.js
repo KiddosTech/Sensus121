@@ -139,11 +139,12 @@ const PLANS_I18N = {
   en: {
     cloud: [
       {
-        tier: 'FREE',
-        name: 'Free Class',
+        tier: 'ECONOMY',
+        name: 'Economy Class',
         priceLabel: 'Rp 0',
         billing: 'Free Forever',
         features: [
+          'Up to 5 Whitelisted WhatsApp Channels',
           '12x AI Parsing / Month (Groq GPT OSS 20B & Qwen 3.8 27B)',
           'Unlimited Heuristic Regex Parser',
           'Live Leaflet & OpenRailwayMap Radar',
@@ -156,10 +157,11 @@ const PLANS_I18N = {
         priceLabel: 'Rp 25.000',
         billing: '1 Month',
         features: [
+          'Up to 10 Whitelisted WhatsApp Channels',
           'Ad-Free Experience (No Web Banners)',
           'Unlimited AI Parsing (GPT OSS 20B & Qwen 3.8 27B)',
-          'Full Multi-Daop & Divre Filtering',
-          'Real-Time Socket.io Push Feed'
+          'Full Multi-Daop Filtering & Custom Keywords',
+          'Real-Time Socket.io Push & Arrival Telemetry'
         ]
       },
       {
@@ -169,11 +171,12 @@ const PLANS_I18N = {
         priceLabel: 'Rp 75.000',
         billing: '5 Months',
         features: [
+          'Unlimited WhatsApp Channels & Groups',
           '5 Full Months Validity (Best Value)',
-          'Unlimited Priority AI (GPT OSS 20B & Qwen 3.8 27B)',
-          'Ad-Free Experience (No Web Banners)',
-          'OpenRailwayMap Signals & Infrastructure Layer',
-          'Sensus History Export & Priority WhatsApp Support'
+          'Unlimited Priority Dual AI (GPT OSS 20B & Qwen 3.8 27B)',
+          'Ad-Free + OpenRailwayMap Signals & Infrastructure',
+          'Multi-Station Watchlist & Instant Delay Alerts',
+          'Sensus History Export (CSV/JSON) & Priority WA Support'
         ]
       },
       {
@@ -182,8 +185,10 @@ const PLANS_I18N = {
         priceLabel: 'Rp 50.000',
         billing: '1 Month',
         features: [
+          'Unlimited WhatsApp Channels & Priority Auto-Discovery',
           'All Business & Priority Class Features',
           'Priority WhatsApp Group & Channel Whitelist',
+          'Custom Webhook & Automated Log Export',
           'Early Access to New Sensus121 Core Features',
           'Exclusive Executive Class Badge'
         ]
@@ -243,11 +248,12 @@ const PLANS_I18N = {
   id: {
     cloud: [
       {
-        tier: 'FREE',
-        name: 'Free Class',
+        tier: 'ECONOMY',
+        name: 'Economy Class',
         priceLabel: 'Rp 0',
         billing: 'Gratis Selamanya',
         features: [
+          'Maksimal 5 Saluran/Grup WhatsApp Terdaftar',
           '12x AI Parsing / Bulan (Groq GPT OSS 20B & Qwen 3.8 27B)',
           'Parser Heuristik Regex Tanpa Batas',
           'Peta Live Leaflet & OpenRailwayMap',
@@ -260,10 +266,11 @@ const PLANS_I18N = {
         priceLabel: 'Rp 25.000',
         billing: '1 Bulan',
         features: [
+          'Maksimal 10 Saluran/Grup WhatsApp Terdaftar',
           'Bebas Banner Iklan Web (Ad-Free)',
           'Unlimited AI Parsing (GPT OSS 20B & Qwen 3.8 27B)',
-          'Filter Multi-Daop & Divre Lengkap',
-          'Real-Time Socket.io Push Feed'
+          'Filter Multi-Daop & Kata Kunci Kustom',
+          'Socket.io Push Feed & Telemetri Kedatangan'
         ]
       },
       {
@@ -273,11 +280,12 @@ const PLANS_I18N = {
         priceLabel: 'Rp 75.000',
         billing: '5 Bulan',
         features: [
+          'Saluran & Grup WhatsApp Unlimited',
           'Masa Aktif Panjang: 5 Bulan Penuh (Hemat!)',
-          'Unlimited Priority AI (GPT OSS 20B & Qwen 3.8 27B)',
-          'Bebas Banner Iklan Web (Ad-Free)',
-          'Layer Sinyal & Infrastruktur OpenRailwayMap',
-          'Ekspor Riwayat Sensus & Dukungan Prioritas WA'
+          'Unlimited Priority Dual AI (GPT OSS 20B & Qwen 3.8 27B)',
+          'Bebas Iklan + Layer Sinyal & Infrastruktur OpenRailwayMap',
+          'Watchlist Multi-Stasiun & Notifikasi Keterlambatan',
+          'Ekspor Riwayat (CSV/JSON) & Dukungan Prioritas WA'
         ]
       },
       {
@@ -286,8 +294,10 @@ const PLANS_I18N = {
         priceLabel: 'Rp 50.000',
         billing: '1 Bulan',
         features: [
+          'Saluran WhatsApp Unlimited & Auto-Discovery Prioritas',
           'Semua Fitur Business & Priority Class',
           'Whitelist Saluran & Grup WhatsApp Prioritas',
+          'Webhook Kustom & Ekspor Log Otomatis',
           'Akses Awal Fitur Baru Sensus121 Core',
           'Lencana Eksklusif Executive Class'
         ]
@@ -772,11 +782,11 @@ function renderPlans() {
           ? `Halo Admin Sensus121, saya ingin order *${plan.name}* (${plan.priceLabel} / ${plan.billing}) via GoPay.`
           : `Hello Admin Sensus121, I would like to order *${plan.name}* (${plan.priceLabel} / ${plan.billing}) via GoPay.`
       );
-      const actionHref = plan.tier === 'FREE' ? '/app.html' : `https://wa.me/${ADMIN_WA}?text=${waMsg}`;
-      const actionLabel = plan.tier === 'FREE'
-        ? (currentLang === 'id' ? 'Buka Aplikasi Gratis' : 'Launch Free App')
+      const actionHref = plan.tier === 'ECONOMY' ? '/app.html' : `https://wa.me/${ADMIN_WA}?text=${waMsg}`;
+      const actionLabel = plan.tier === 'ECONOMY'
+        ? (currentLang === 'id' ? 'Buka Aplikasi Gratis' : 'Launch Economy App')
         : (currentLang === 'id' ? 'Pesan via GoPay / WA' : 'Order via GoPay / WA');
-      const targetAttr = plan.tier === 'FREE' ? '' : 'target="_blank" rel="noopener"';
+      const targetAttr = plan.tier === 'ECONOMY' ? '' : 'target="_blank" rel="noopener"';
 
       return `
         <article class="plan-panel ${isFeatured ? 'featured' : ''}">

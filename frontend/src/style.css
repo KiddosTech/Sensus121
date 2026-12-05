@@ -25,6 +25,16 @@ html, body {
   overflow: hidden;
 }
 
+/* PWA safe areas and compact phone layouts */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+button, input, select, textarea { touch-action: manipulation; }
+input, select, textarea { font-size: max(16px, 1em); }
+@media (max-width: 640px) {
+  .leaflet-control-zoom { margin-bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+  .leaflet-popup-content { max-width: min(72vw, 280px); }
+  .search-dropdown { max-height: 55vh; }
+}
+
 /* Custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

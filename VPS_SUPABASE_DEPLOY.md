@@ -27,7 +27,7 @@ This guide covers deploying **Sensus121** on your **Debian 13 (Trixie) VPS** wit
 ```bash
 # Update system packages and install prerequisites
 sudo apt update && sudo apt upgrade -y
-sudo apt install -y ca-certificates curl gnupg git nginx certbot python3-certbot-nginx ufw
+sudo apt install -y ca-certificates curl gnupg git caddy ufw
 
 # Install Node.js 20 LTS (NodeSource)
 sudo mkdir -p /etc/apt/keyrings
@@ -41,7 +41,8 @@ sudo npm install -g pm2
 
 # Open HTTP/HTTPS/SSH ports in UFW firewall
 sudo ufw allow OpenSSH
-sudo ufw allow 'Nginx Full'
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
 sudo ufw --force enable
 ```
 
@@ -112,40 +113,24 @@ curl http://localhost:4000/api/health
 
 ---
 
-## 6. Configure Nginx Reverse Proxy + HTTPS (Required for PWA Install)
+## 6. Configure Caddy Reverse Proxy + Automatic HTTPS (Required for PWA Install)
 
-Browsers require **HTTPS** (outside `localhost`) to fire `beforeinstallprompt` for automatic PWA installation on Phone & PC.
+Browsers require **HTTPS** (outside `localhost`) to fire `beforeinstallprompt` for automatic PWA installation on Phone & PC. Caddy handles Let's Encrypt HTTPS and Socket.io WebSockets automatically.
 
-Create `/etc/nginx/sites-available/sensus121`:
+Add your domain block to `/etc/caddy/Caddyfile`:
 
-```nginx
-server {
-    listen 80;
-    server_name sensus121.yourdomain.com;
-
-    location / {
-        proxy_pass http://127.0.0.1:4000;
-        proxy_http_version 1.1;
-
-        # Required for Socket.io WebSockets
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
+```caddy
+sensus121.yourdomain.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:4000
 }
 ```
 
-Enable the site and issue a free Let's Encrypt SSL certificate:
+Validate and reload Caddy:
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/sensus121 /etc/nginx/sites-enabled/
-sudo nginx -t
-sudo systemctl reload nginx
-sudo certbot --nginx -d sensus121.yourdomain.com
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
 ```
 
 ---

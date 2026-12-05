@@ -28,72 +28,7 @@ const defaultStations = (typeof window !== 'undefined' && window.SENSUS_DEFAULT_
   { code: 'MDN', name: 'Medan', city: 'Medan', daop: 'Divre I Sumatera Utara', lat: 3.59083, lng: 98.68000 }
 ];
 
-const defaultFeeds = (typeof window !== 'undefined' && window.SENSUS_DEMO_FEEDS) ? window.SENSUS_DEMO_FEEDS : [
-  {
-    id: 'demo-1',
-    train_no: 'KA 1',
-    train_name: 'Argo Bromo Anggrek',
-    loco_no: 'CC 206 13 55',
-    station_code: 'GMR',
-    station_name: 'Gambir',
-    daop: 'Daop 1 Jakarta',
-    lat: -6.17666,
-    lng: 106.83056,
-    status: 'Berangkat',
-    notes: 'CC 206 13 55 dinas KA 1 Argo Bromo Anggrek lepas Stasiun Gambir (GMR) tepat waktu',
-    time: '20:15',
-    source: 'WhatsApp Sensus Daop 1',
-    sender: 'Railfan Gambir'
-  },
-  {
-    id: 'demo-2',
-    train_no: 'KA 424',
-    train_name: 'Commuter Line Dhoho',
-    loco_no: 'CC 201 83 25',
-    station_code: 'KRN',
-    station_name: 'Krian',
-    daop: 'Daop 8 Surabaya',
-    lat: -7.41167,
-    lng: 112.58028,
-    status: 'Langsung (Ls)',
-    notes: 'KA 424 Commuter Line Dhoho bawa CC 201 83 25 Ls Stasiun Krian jam 14.15 aman',
-    time: '14:15',
-    source: 'WhatsApp Sensus Daop 8',
-    sender: 'Spoor 8 Crew'
-  },
-  {
-    id: 'demo-3',
-    train_no: 'KA 75',
-    train_name: 'Pandalungan',
-    loco_no: 'CC 203 98 04',
-    station_code: 'SMT',
-    station_name: 'Semarang Tawang',
-    daop: 'Daop 4 Semarang',
-    lat: -6.96444,
-    lng: 110.42833,
-    status: 'Tiba / Masuk Jalur',
-    notes: 'KA 75 Pandalungan masuk jalur 4 Semarang Tawang ditarik CC 203 98 04',
-    time: '20:45',
-    source: 'WhatsApp Sensus Daop 4',
-    sender: 'Railfan Tawang'
-  },
-  {
-    id: 'demo-4',
-    train_no: 'KA 134',
-    train_name: 'Lodaya',
-    loco_no: 'CC 206 13 01',
-    station_code: 'SLO',
-    station_name: 'Solo Balapan',
-    daop: 'Daop 6 Yogyakarta',
-    lat: -7.55833,
-    lng: 110.82139,
-    status: 'Tiba',
-    notes: 'KA 134 Lodaya tiba jalur 4 Solo Balapan ditarik CC 206 13 01',
-    time: '21:10',
-    source: 'WhatsApp Sensus Daop 6',
-    sender: 'Railfan Solo'
-  }
-];
+const defaultFeeds = [];
 
 const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
 
@@ -101,8 +36,8 @@ createApp({
   setup() {
     const activeTab = ref('map'); // 'map' | 'feed' | 'stations' | 'websearch'
 
-    // Data lists
-    const feeds = ref([...defaultFeeds]);
+    // Data lists (no prototype feeds — populated live after WhatsApp login)
+    const feeds = ref([]);
     const stations = ref([...defaultStations]);
     const searchQuery = ref('');
     const selectedDaop = ref('ALL');
@@ -118,25 +53,34 @@ createApp({
       'KA 75 Pandalungan Gambir Jember'
     ]);
 
-    // Backend URL
+    // Backend URL (always use current origin in HTTP/HTTPS production)
     const getInitialApiBase = () => {
-      if (window.location.protocol === 'file:' || !window.location.port) {
+      if (window.location.protocol === 'file:') {
         return 'http://localhost:4000';
       }
       return window.location.origin;
     };
     const apiBase = ref(getInitialApiBase());
 
+    // First-time PWA Setup & WhatsApp Login state
+    const userWaPhone = ref(localStorage.getItem('sensus_user_wa') || '');
+    const isSetupComplete = ref(false);
+    const setupWaPhone = ref(userWaPhone.value);
+    const setupLicenseKey = ref('');
+    const setupError = ref('');
+    const pairError = ref('');
+
     // WhatsApp Status
     const waStatus = ref({
-      status: 'STANDBY',
+      status: 'DISCONNECTED',
       qrCodeDataUrl: null,
       pairingCode: null,
-      phoneNumber: null,
-      whitelistedCount: 14,
+      phoneNumber: userWaPhone.value || null,
+      channelLimit: 5,
+      whitelistedCount: 0,
       keywords: ['sensus', 'census', 'daop', 'divre', 'spoor', 'railway', 'kereta api', 'ka']
     });
-    const pairPhoneInput = ref('');
+    const pairPhoneInput = ref(userWaPhone.value || '');
     const newKeywordInput = ref('');
     const isPairingLoading = ref(false);
 
@@ -145,15 +89,17 @@ createApp({
     const GOPAY_CLEAN_PHONE = '6282342067571';
 
     const normalizeTier = (t) => {
-      if (!t) return 'FREE';
+      if (!t) return 'ECONOMY';
       const u = t.toUpperCase();
+      if (u === 'FREE') return 'ECONOMY';
       if (u === 'PRO') return 'BUSINESS';
       if (u === 'VIP') return 'EXECUTIVE';
       return u;
     };
 
     const TIER_LABELS = {
-      FREE: 'Free',
+      ECONOMY: 'Economy Class',
+      FREE: 'Economy Class',
       BUSINESS: 'Business Class',
       PRIORITY: 'Priority Class',
       EXECUTIVE: 'Executive Class',
@@ -167,10 +113,16 @@ createApp({
     const license = ref({
       tier: storedTier,
       key: localStorage.getItem('sensus_license_key') || null,
-      holderName: localStorage.getItem('sensus_holder_name') || 'Pengguna Railfan',
-      valid: storedTier !== 'FREE'
+      holderName: localStorage.getItem('sensus_holder_name') || 'Railfan Member',
+      valid: storedTier !== 'ECONOMY'
     });
     const tierDisplayName = computed(() => TIER_LABELS[license.value.tier] || license.value.tier);
+    const channelLimitLabel = computed(() => {
+      const t = license.value.tier;
+      if (t === 'ECONOMY') return '5 Channels';
+      if (t === 'BUSINESS') return '10 Channels';
+      return 'Unlimited Channels';
+    });
     const licenseModalTab = ref('cloud'); // 'cloud' | 'selfhost'
     const licenseInput = ref('');
     const licenseError = ref('');
@@ -199,7 +151,7 @@ createApp({
     const aiMonthlyUsed = ref(
       parseInt(localStorage.getItem(`sensus_ai_used_${currentMonthStr()}`) || '0', 10)
     );
-    const isAiUnlimited = computed(() => license.value.tier !== 'FREE');
+    const isAiUnlimited = computed(() => license.value.tier !== 'ECONOMY' && license.value.tier !== 'FREE');
     const aiQuotaRemaining = computed(() =>
       isAiUnlimited.value ? 'Unlimited' : Math.max(0, FREE_MONTHLY_AI_LIMIT - aiMonthlyUsed.value)
     );
@@ -212,12 +164,8 @@ createApp({
     const showSettingsModal = ref(false);
     const showAboutModal = ref(false);
     const showPairModal = ref(false);
-    const showSimulateModal = ref(false);
 
     // Simulation
-    const simulateText = ref('KA 424 Commuter Line Dhoho bawa CC 201 83 25 Ls Stasiun Krian jam 14.15 aman');
-    const simulateSender = ref('Railfan Daop 8');
-    const isSimulating = ref(false);
 
     // Leaflet References & Marker Map
     let leafletMap = null;
@@ -298,7 +246,7 @@ createApp({
       });
     });
 
-    const isAdVisible = computed(() => license.value.tier === 'FREE');
+    const isAdVisible = computed(() => license.value.tier === 'ECONOMY' || license.value.tier === 'FREE');
 
     // Handle Search Submit / Enter Key
     const handleSearchSubmit = () => {
@@ -604,7 +552,7 @@ createApp({
           }
         }
 
-        if (feedsRes && feedsRes.ok) {
+        if (feedsRes && feedsRes.ok && isSetupComplete.value) {
           const remoteFeeds = await feedsRes.json();
           if (Array.isArray(remoteFeeds) && remoteFeeds.length > 0) {
             feeds.value = remoteFeeds;
@@ -620,14 +568,21 @@ createApp({
     const setupSocket = () => {
       if (typeof io === 'undefined') return;
       try {
-        const socket = io(apiBase.value, { timeout: 3000, reconnectionAttempts: 2 });
-        socket.on('connect', () => {
-          waStatus.value.status = 'CONNECTED';
-        });
+        const socket = io(apiBase.value, { timeout: 5000, reconnectionAttempts: 5 });
         socket.on('whatsapp:status', (s) => {
-          waStatus.value = s;
+          if (s) {
+            waStatus.value = s;
+            if (s.status === 'CONNECTED') {
+              isSetupComplete.value = true;
+              localStorage.setItem('sensus_setup_done', 'true');
+              loadInitialData();
+            } else if (s.status === 'DISCONNECTED' || s.status === 'ERROR') {
+              isSetupComplete.value = false;
+            }
+          }
         });
         socket.on('sensus:feed', (item) => {
+          if (!isSetupComplete.value) return;
           feeds.value.unshift(item);
           plotLocomotive(item);
         });
@@ -635,22 +590,84 @@ createApp({
     };
 
     // Pairing
-    const requestPairingCode = async () => {
-      if (!pairPhoneInput.value) return;
+    const requestPairingCode = async (overridePhone) => {
+      const targetPhone = (typeof overridePhone === 'string' ? overridePhone : pairPhoneInput.value || '').trim();
+      if (!targetPhone) {
+        pairError.value = 'Enter your WhatsApp number (e.g. 628123456789).';
+        return null;
+      }
+      pairError.value = '';
       isPairingLoading.value = true;
       try {
         const res = await fetch(`${apiBase.value}/api/whatsapp/pair`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phoneNumber: pairPhoneInput.value })
+          body: JSON.stringify({ phoneNumber: targetPhone, tier: license.value.tier })
         });
         const data = await res.json();
-        if (data.error) alert(data.error);
+        if (!res.ok || data.error) {
+          pairError.value = data.error || 'Failed to generate pairing code.';
+          return null;
+        }
+        if (data.pairingCode) {
+          waStatus.value.pairingCode = data.pairingCode;
+          waStatus.value.phoneNumber = data.phoneNumber;
+        }
+        if (data.alreadyConnected) {
+          waStatus.value.status = 'CONNECTED';
+        }
+        return data;
       } catch (err) {
-        waStatus.value.pairingCode = 'SN12-1823';
+        pairError.value = 'Cannot reach Sensus121 backend server.';
+        return null;
       } finally {
         isPairingLoading.value = false;
       }
+    };
+
+    // First-Time Setup & WhatsApp Login
+    const completeSetupAndPair = async () => {
+      setupError.value = '';
+      const rawPhone = (setupWaPhone.value || '').trim();
+      const digits = rawPhone.replace(/[^0-9]/g, '');
+      if (digits.length < 10) {
+        setupError.value = 'Please enter a valid WhatsApp number (e.g. 628123456789 or 08123456789).';
+        return;
+      }
+
+      if (setupLicenseKey.value && setupLicenseKey.value.trim()) {
+        licenseInput.value = setupLicenseKey.value.trim().toUpperCase();
+        await verifyAndActivateLicense();
+      }
+
+      const normalized = digits.startsWith('0') ? '62' + digits.slice(1) : digits;
+      userWaPhone.value = normalized;
+      pairPhoneInput.value = normalized;
+      localStorage.setItem('sensus_user_wa', normalized);
+      const pairRes = await requestPairingCode(normalized);
+      if (pairRes && pairRes.alreadyConnected) {
+          isSetupComplete.value = true;
+          localStorage.setItem('sensus_setup_done', 'true');
+          loadInitialData();
+      } else if (pairError.value) {
+        setupError.value = pairError.value;
+      } else if (pairRes?.pairingCode) {
+        setupError.value = 'Enter the code in WhatsApp → Linked Devices → Link with phone number. This screen will continue after WhatsApp connects.';
+      }
+    };
+
+    const logoutAndResetSetup = async () => {
+      try {
+        await fetch(`${apiBase.value}/api/whatsapp/logout`, { method: 'POST' });
+      } catch {}
+      localStorage.removeItem('sensus_setup_done');
+      localStorage.removeItem('sensus_user_wa');
+      userWaPhone.value = '';
+      setupWaPhone.value = '';
+      waStatus.value.status = 'DISCONNECTED';
+      waStatus.value.pairingCode = null;
+      feeds.value = [];
+      isSetupComplete.value = false;
     };
 
     // Keywords
@@ -711,11 +728,11 @@ createApp({
 
     const applyLicense = (rawTier, key, holderName) => {
       const tier = normalizeTier(rawTier);
-      license.value = { tier, key, holderName, valid: tier !== 'FREE' };
+      license.value = { tier, key, holderName, valid: tier !== 'ECONOMY' };
       localStorage.setItem('sensus_tier', tier);
       localStorage.setItem('sensus_license_key', key);
       localStorage.setItem('sensus_holder_name', holderName);
-      licenseSuccess.value = `Aktivasi Berhasil! Paket aktif: ${TIER_LABELS[tier] || tier}.`;
+      licenseSuccess.value = `Activated: ${TIER_LABELS[tier] || tier}.`;
       isLicenseChecking.value = false;
       setTimeout(() => { showLicenseModal.value = false; }, 1400);
     };
@@ -735,8 +752,8 @@ createApp({
     };
 
     const resetToFree = () => {
-      license.value = { tier: 'FREE', key: null, holderName: 'Pengguna Bebas', valid: false };
-      localStorage.removeItem('sensus_tier');
+      license.value = { tier: 'ECONOMY', key: null, holderName: 'Economy Member', valid: false };
+      localStorage.setItem('sensus_tier', 'ECONOMY');
       localStorage.removeItem('sensus_license_key');
       localStorage.removeItem('sensus_holder_name');
     };
@@ -756,71 +773,6 @@ createApp({
     const getGoPayOrderUrl = (planName, priceLabel) => {
       const msg = `Halo Admin Sensus121, saya ingin aktivasi paket ${planName} (${priceLabel}) via GoPay ke ${GOPAY_ADMIN_NUMBER}.`;
       return `https://wa.me/${GOPAY_CLEAN_PHONE}?text=${encodeURIComponent(msg)}`;
-    };
-
-    // Simulation
-    const sendSimulatedFeed = async () => {
-      if (!simulateText.value) return;
-      isSimulating.value = true;
-
-      try {
-        const res = await fetch(`${apiBase.value}/api/test-feed`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: simulateText.value,
-            sender: simulateSender.value,
-            tier: license.value.tier,
-            clientId: getClientId(),
-            modelKey: selectedAiModelKey.value
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.aiUsage && typeof data.aiUsage.used === 'number') {
-            aiMonthlyUsed.value = data.aiUsage.used;
-            localStorage.setItem(`sensus_ai_used_${currentMonthStr()}`, String(data.aiUsage.used));
-          }
-          if (data.feed) {
-            feeds.value.unshift(data.feed);
-            plotLocomotive(data.feed);
-            showSimulateModal.value = false;
-            isSimulating.value = false;
-            flyToLoco(data.feed);
-            return;
-          }
-        }
-      } catch (err) {}
-
-      // Offline fallback simulation with local 12/month Free quota tracking
-      const canUseAi = isAiUnlimited.value || aiMonthlyUsed.value < FREE_MONTHLY_AI_LIMIT;
-      if (canUseAi && !isAiUnlimited.value) {
-        aiMonthlyUsed.value += 1;
-        localStorage.setItem(`sensus_ai_used_${currentMonthStr()}`, String(aiMonthlyUsed.value));
-      }
-
-      const newFeed = {
-        id: `sim-${Date.now()}`,
-        train_no: 'KA 424',
-        train_name: 'Commuter Line Dhoho',
-        loco_no: 'CC 201 83 25',
-        station_code: 'KRN',
-        station_name: 'Krian',
-        daop: 'Daop 8 Surabaya',
-        lat: -7.41167,
-        lng: 112.58028,
-        status: 'Langsung (Ls)',
-        notes: simulateText.value,
-        time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-        source: canUseAi ? `Simulasi AI (${activeAiModelObj.value.name})` : 'Simulasi Heuristik (Kuota AI Free Habis)',
-        sender: simulateSender.value || 'Railfan Simulator'
-      };
-
-      feeds.value.unshift(newFeed);
-      plotLocomotive(newFeed);
-      showSimulateModal.value = false;
-      isSimulating.value = false;
-      flyToLoco(newFeed);
     };
 
     watch(activeTab, (newTab) => {
@@ -855,6 +807,14 @@ createApp({
       initMap();
       loadInitialData();
       setupSocket();
+      fetch(`${apiBase.value}/api/whatsapp/status`).then(r => r.json()).then(s => {
+        waStatus.value = s;
+        if (s.status === 'CONNECTED') {
+          isSetupComplete.value = true;
+          localStorage.setItem('sensus_setup_done', 'true');
+          loadInitialData();
+        }
+      }).catch(() => {});
 
       window.addEventListener('resize', () => {
         if (leafletMap) leafletMap.invalidateSize();
@@ -885,11 +845,20 @@ createApp({
       executeWebSearch,
       searchQuickTerm,
       waStatus,
+      userWaPhone,
+      isSetupComplete,
+      setupWaPhone,
+      setupLicenseKey,
+      setupError,
+      pairError,
+      completeSetupAndPair,
+      logoutAndResetSetup,
       pairPhoneInput,
       newKeywordInput,
       isPairingLoading,
       license,
       tierDisplayName,
+      channelLimitLabel,
       licenseModalTab,
       licenseInput,
       licenseError,
@@ -911,10 +880,6 @@ createApp({
       showSettingsModal,
       showAboutModal,
       showPairModal,
-      showSimulateModal,
-      simulateText,
-      simulateSender,
-      isSimulating,
       isOrmVisible,
       isSignalsVisible,
       activeBaseMap,
@@ -929,8 +894,7 @@ createApp({
       removeKeyword,
       verifyAndActivateLicense,
       activateDemoKey,
-      resetToFree,
-      sendSimulatedFeed
+      resetToFree
     };
   }
 }).mount('#app');

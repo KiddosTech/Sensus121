@@ -131,5 +131,11 @@ async function main() {
 
 main().catch((err) => {
   console.error('[Deploy Error]', err.message);
+  if (err.message && err.message.includes('sensus_licenses')) {
+    console.error('\n[Hint] Table public.sensus_licenses does not exist yet (or schema cache is stale):');
+    console.error('  1. Open Supabase Dashboard -> SQL Editor -> New Query');
+    console.error('  2. Paste and Run the contents of supabase/schema.sql');
+    console.error('  3. Re-run: npm run license:deploy -- --seed');
+  }
   process.exit(1);
 });

@@ -33,15 +33,38 @@ export const DEFAULT_KEYWORDS = [
   'ka'
 ];
 
+export function getChannelLimitForTier(tier) {
+  const t = (tier || 'ECONOMY').trim().toUpperCase();
+  if (t === 'FREE' || t === 'ECONOMY') return 5;
+  if (t === 'BUSINESS' || t === 'PRO') return 10;
+  return null; // Unlimited for PRIORITY, EXECUTIVE, VIP, SELFHOST_*
+}
+
+export function normalizeWhatsAppNumber(raw) {
+  if (!raw || typeof raw !== 'string') {
+    throw new Error('WhatsApp number is required (e.g. 628123456789 or 08123456789).');
+  }
+  let digits = raw.replace(/[^0-9]/g, '');
+  if (digits.startsWith('0')) {
+    digits = '62' + digits.slice(1);
+  }
+  if (digits.length < 10 || digits.length > 15) {
+    throw new Error('Invalid WhatsApp number. Use country code format (e.g. 628123456789).');
+  }
+  return digits;
+}
+
 class WhatsAppService {
   constructor() {
     this.sock = null;
     this.io = null;
-    this.status = 'DISCONNECTED'; // DISCONNECTED | CONNECTING | CONNECTED
+    this.status = 'DISCONNECTED'; // DISCONNECTED | CONNECTING | QR_READY | CONNECTED
     this.qrCodeDataUrl = null;
     this.pairingCode = null;
-    this.phoneNumber = process.env.PHONE_NUMBER || null;
+    this.phoneNumber = process.env.PHONE_NUMBER ? normalizeWhatsAppNumber(process.env.PHONE_NUMBER) : null;
+    this.activeTier = 'ECONOMY';
     this.whitelistedChannels = new Map();
+    this._pairReadyResolver = null;
     this.customKeywords = (process.env.CHANNEL_KEYWORDS || '')
       .split(',')
       .map(k => k.trim().toLowerCase())
@@ -68,12 +91,22 @@ class WhatsAppService {
     }
   }
 
+  setActiveTier(tier) {
+    this.activeTier = (tier || 'ECONOMY').trim().toUpperCase();
+    this.broadcastStatus();
+    if (this.status === 'CONNECTED') {
+      this.scanAndFilterGroups();
+    }
+  }
+
   getStatus() {
     return {
       status: this.status,
       qrCodeDataUrl: this.qrCodeDataUrl,
       pairingCode: this.pairingCode,
       phoneNumber: this.phoneNumber,
+      activeTier: this.activeTier,
+      channelLimit: getChannelLimitForTier(this.activeTier),
       whitelistedCount: this.whitelistedChannels.size,
       keywords: this.customKeywords
     };
@@ -88,29 +121,65 @@ class WhatsAppService {
   /**
    * Request pairing code for phone number
    */
-  async requestPairingCode(phoneNumber) {
-    if (!phoneNumber) throw new Error('Nomor telepon harus diisi.');
-    const cleanNumber = phoneNumber.replace(/[^0-9]/g, '');
+  async requestPairingCode(phoneNumber, tier = null) {
+    const cleanNumber = normalizeWhatsAppNumber(phoneNumber);
+    if (tier) {
+      this.activeTier = tier.trim().toUpperCase();
+    }
     this.phoneNumber = cleanNumber;
+    this.pairingCode = null;
+
+    if (this.status === 'CONNECTED') {
+      return {
+        success: true,
+        alreadyConnected: true,
+        phoneNumber: cleanNumber,
+        message: 'WhatsApp is already connected.'
+      };
+    }
+
+    // Reset stale auth if not connected so pairing code generates cleanly
+    if (this.sock) {
+      try {
+        this.sock.end(undefined);
+      } catch {}
+      this.sock = null;
+    }
+
+    const readyPromise = new Promise((resolve) => {
+      this._pairReadyResolver = resolve;
+      setTimeout(resolve, 6000);
+    });
+
+    await this.initSocket();
+    await readyPromise;
+    this._pairReadyResolver = null;
 
     if (!this.sock) {
+      throw new Error('WhatsApp socket failed to initialize.');
+    }
+
+    if (this.sock.authState?.creds?.registered) {
+      // Clear stale unregistered/corrupted creds and re-init once
+      if (fs.existsSync(AUTH_DIR)) {
+        fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+      }
       await this.initSocket();
+      await new Promise((r) => setTimeout(r, 2500));
     }
 
-    if (this.sock && !this.sock.authState.creds.registered) {
-      setTimeout(async () => {
-        try {
-          const code = await this.sock.requestPairingCode(cleanNumber);
-          this.pairingCode = code;
-          console.log(`[WhatsApp] Pairing code generated for ${cleanNumber}: ${code}`);
-          this.broadcastStatus();
-        } catch (err) {
-          console.error('[WhatsApp] Failed to request pairing code:', err);
-        }
-      }, 3000);
-    }
+    const rawCode = await this.sock.requestPairingCode(cleanNumber);
+    const formattedCode = rawCode || null;
+    this.pairingCode = formattedCode;
+    console.log(`[WhatsApp] Pairing code generated for ${cleanNumber}: ${formattedCode}`);
+    this.broadcastStatus();
 
-    return { success: true, message: 'Menunggu pairing code...', phoneNumber: cleanNumber };
+    return {
+      success: true,
+      pairingCode: formattedCode,
+      phoneNumber: cleanNumber,
+      message: 'Pairing code ready. Enter it in WhatsApp -> Linked Devices -> Link with phone number.'
+    };
   }
 
   async initSocket() {
@@ -131,7 +200,7 @@ class WhatsAppService {
         logger: pino({ level: 'silent' }),
         printQRInTerminal: false,
         auth: state,
-        browser: ['Sensus121 Railway Platform', 'Chrome', '124.0.0']
+        browser: ['Ubuntu', 'Chrome', '20.0.04']
       });
 
       this.sock.ev.on('creds.update', saveCreds);
@@ -139,6 +208,11 @@ class WhatsAppService {
       // Connection updates (QR, connection, disconnect)
       this.sock.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
+
+        if ((qr || connection === 'connecting') && this._pairReadyResolver) {
+          this._pairReadyResolver();
+          this._pairReadyResolver = null;
+        }
 
         if (qr && !this.phoneNumber) {
           try {
@@ -206,8 +280,14 @@ class WhatsAppService {
       console.log('[WhatsApp] Scanning subscribed channels and groups for railway keywords...');
       const groupData = await this.sock.groupFetchAllParticipating();
       const groups = Object.values(groupData);
+      const maxChannels = getChannelLimitForTier(this.activeTier);
 
+      this.whitelistedChannels.clear();
       for (const group of groups) {
+        if (maxChannels !== null && this.whitelistedChannels.size >= maxChannels) {
+          console.log(`[WhatsApp] Channel limit (${maxChannels}) reached for tier ${this.activeTier}.`);
+          break;
+        }
         const groupName = (group.subject || '').toLowerCase();
         const groupDesc = (group.desc || '').toLowerCase();
         const combined = `${groupName} ${groupDesc}`;

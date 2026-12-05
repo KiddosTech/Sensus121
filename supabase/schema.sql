@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS public.sensus_licenses (
   tier TEXT NOT NULL CHECK (
     tier IN (
       'FREE',
+      'ECONOMY',
       'BUSINESS',
       'PRIORITY',
       'EXECUTIVE',
@@ -87,3 +88,6 @@ ON CONFLICT (key) DO UPDATE SET
   holder_name = EXCLUDED.holder_name,
   expires_at = EXCLUDED.expires_at,
   updated_at = now();
+
+-- 6. Reload PostgREST schema cache so API/CLI sees the tables immediately
+NOTIFY pgrst, 'reload schema';

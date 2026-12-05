@@ -25,16 +25,19 @@ export function isSupabaseConnected() {
 export const PLAN_CATALOG = {
   cloud: [
     {
-      tier: 'FREE',
-      name: 'Free Class',
+      tier: 'ECONOMY',
+      name: 'Economy Class',
+      formerName: 'FREE',
       priceLabel: 'Rp 0',
-      billing: 'Gratis Selamanya',
-      aiQuotaLabel: '12 Usage / Bulan (GPT OSS 20B / Qwen 3.8 27B)',
+      billing: 'Free Forever',
+      channelLimit: 5,
+      aiQuotaLabel: '12 Usage / Month (GPT OSS 20B / Qwen 3.8 27B)',
       features: [
-        '12x AI Parsing / Bulan (Groq GPT OSS 20B & Qwen 3.8 27B)',
-        'Parser Heuristik Regex Tanpa Batas',
-        'Peta Live Leaflet & OpenRailwayMap',
-        'Menampilkan Banner Iklan Web'
+        'Up to 5 Whitelisted WhatsApp Channels',
+        '12x AI Parsing / Month (Groq GPT OSS 20B & Qwen 3.8 27B)',
+        'Unlimited Heuristic Regex Parser',
+        'Live Leaflet & OpenRailwayMap Radar',
+        'Includes Web Ad Banner'
       ]
     },
     {
@@ -42,30 +45,32 @@ export const PLAN_CATALOG = {
       name: 'Business Class',
       formerName: 'PRO',
       priceLabel: 'Rp 25.000',
-      billing: '1 Bulan',
+      billing: '1 Month',
+      channelLimit: 10,
       aiQuotaLabel: 'Unlimited AI Parsing',
       features: [
-        'Bebas Banner Iklan Web (Ad-Free)',
+        'Up to 10 Whitelisted WhatsApp Channels',
+        'Ad-Free Experience (No Web Banners)',
         'Unlimited AI Parsing (GPT OSS 20B & Qwen 3.8 27B)',
-        'Filter Multi-Daop & Divre Lengkap',
-        'Real-Time Socket.io Push Feed'
+        'Full Multi-Daop & Divre Filtering + Custom Keywords',
+        'Real-Time Socket.io Push Feed & Arrival Telemetry'
       ]
     },
     {
       tier: 'PRIORITY',
       name: 'Priority Class',
-      badge: 'BEST VALUE • 5 BULAN',
+      badge: 'BEST VALUE • 5 MONTHS',
       priceLabel: 'Rp 75.000',
-      billing: '5 Bulan',
+      billing: '5 Months',
+      channelLimit: null,
       aiQuotaLabel: 'Unlimited Priority AI (Dual Model)',
       features: [
-        'Masa Aktif Panjang: 5 Bulan Penuh (Hemat!)',
-        'Unlimited Priority AI (GPT OSS 20B & Qwen 3.8 27B)',
-        'Bebas Banner Iklan Web (Ad-Free)',
-        'Layer Sinyal & Infrastruktur OpenRailwayMap',
-        'Priority Live Stream & Notifikasi Instan',
-        'Ekspor Riwayat Sensus & Log Harian',
-        'Dukungan Prioritas Admin WhatsApp'
+        'Unlimited WhatsApp Channels & Groups',
+        '5 Full Months Validity (Best Value)',
+        'Unlimited Priority Dual AI (GPT OSS 20B & Qwen 3.8 27B)',
+        'Ad-Free Experience + OpenRailwayMap Signals Layer',
+        'Multi-Station Watchlist & Instant Delay Alerts',
+        'Sensus History Export (CSV/JSON) & Priority WA Support'
       ]
     },
     {
@@ -73,13 +78,16 @@ export const PLAN_CATALOG = {
       name: 'Executive Class',
       formerName: 'VIP',
       priceLabel: 'Rp 50.000',
-      billing: '1 Bulan (atau VIP Akses)',
+      billing: '1 Month',
+      channelLimit: null,
       aiQuotaLabel: 'Unlimited Executive AI',
       features: [
-        'Semua Fitur Business & Priority Class',
-        'Whitelist Saluran & Grup WhatsApp Prioritas',
-        'Akses Awal Fitur Baru Sensus121 Core',
-        'Lencana Eksklusif Executive Class'
+        'Unlimited WhatsApp Channels & Priority Auto-Discovery',
+        'All Business & Priority Class Features',
+        'Priority WhatsApp Group & Channel Whitelist',
+        'Custom Webhook & Automated Log Export',
+        'Early Access to New Sensus121 Core Features',
+        'Exclusive Executive Class Badge'
       ]
     }
   ],
@@ -135,8 +143,9 @@ export const PLAN_CATALOG = {
 };
 
 export function normalizeTierName(rawTier) {
-  if (!rawTier) return 'FREE';
+  if (!rawTier) return 'ECONOMY';
   const t = rawTier.trim().toUpperCase();
+  if (t === 'FREE') return 'ECONOMY';
   if (t === 'PRO') return 'BUSINESS';
   if (t === 'VIP') return 'EXECUTIVE';
   return t;
@@ -241,7 +250,7 @@ if (SUPABASE_URL && SUPABASE_KEY && !SUPABASE_URL.includes('your-project')) {
  */
 export async function verifyLicense(licenseKey) {
   if (!licenseKey || typeof licenseKey !== 'string') {
-    return { valid: false, tier: 'FREE', error: 'Kode lisensi kosong.' };
+    return { valid: false, tier: 'ECONOMY', error: 'Kode lisensi kosong.' };
   }
 
   const cleanKey = licenseKey.trim().toUpperCase();
@@ -283,7 +292,7 @@ export async function verifyLicense(licenseKey) {
   }
 
   if (isConnected && !ALLOW_DEMO_KEYS) {
-    return { valid: false, tier: 'FREE', error: 'Lisensi tidak valid. Hubungi admin untuk aktivasi via GoPay.' };
+    return { valid: false, tier: 'ECONOMY', error: 'Lisensi tidak valid. Hubungi admin untuk aktivasi via GoPay.' };
   }
 
   // Fallback memory check
@@ -291,7 +300,7 @@ export async function verifyLicense(licenseKey) {
   if (found) {
     const isExpired = found.expires_at && new Date(found.expires_at) < new Date();
     if (isExpired) {
-      return { valid: false, tier: 'FREE', error: 'Lisensi telah melewati batas masa berlaku.' };
+      return { valid: false, tier: 'ECONOMY', error: 'Lisensi telah melewati batas masa berlaku.' };
     }
     const normalizedTier = normalizeTierName(found.tier);
     return {
@@ -301,7 +310,7 @@ export async function verifyLicense(licenseKey) {
     };
   }
 
-  return { valid: false, tier: 'FREE', error: 'Lisensi tidak valid. Hubungi admin untuk aktivasi via GoPay.' };
+  return { valid: false, tier: 'ECONOMY', error: 'Lisensi tidak valid. Hubungi admin untuk aktivasi via GoPay.' };
 }
 
 /**

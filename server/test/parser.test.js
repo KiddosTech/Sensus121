@@ -87,7 +87,7 @@ test('License verification handles Business, Priority, Executive, Selfhost and i
 
   const invalidResult = await verifyLicense('INVALID-KEY-123');
   assert.equal(invalidResult.valid, false);
-  assert.equal(invalidResult.tier, 'FREE');
+  assert.equal(invalidResult.tier, 'ECONOMY');
 });
 
 test('AI Model registry supports GPT OSS 20B and Qwen 3.8 27B and enforces 12/month Free quota', () => {

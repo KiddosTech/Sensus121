@@ -63,7 +63,7 @@ export function setSelectedAiModel(modelKey) {
 export function isPaidOrSelfhostTier(tier) {
   if (!tier) return false;
   const t = tier.toUpperCase();
-  return t !== 'FREE';
+  return t !== 'FREE' && t !== 'ECONOMY';
 }
 
 export function getAiUsageStatus(clientKey = 'default-free', tier = 'FREE') {

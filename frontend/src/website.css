@@ -807,3 +807,69 @@ button, input, select {
     text-align: left;
   }
 }
+
+@media (max-width: 640px) {
+  .nav-row {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .nav-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .nav-actions .btn {
+    flex: 1;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .lang-select {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .hero-cta-group {
+    width: 100%;
+  }
+
+  .hero-cta-group .btn {
+    flex: 1 1 140px;
+  }
+
+  .ui-input-row {
+    flex-direction: column;
+  }
+
+  .ui-input-row .btn {
+    width: 100%;
+  }
+
+  .pwa-platform-tabs {
+    flex-wrap: wrap;
+  }
+
+  .pwa-tab {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+
+  .pricing-switcher {
+    width: 100%;
+  }
+
+  .pricing-switch-btn {
+    flex: 1;
+    padding: 10px 12px;
+  }
+
+  .plan-panel {
+    padding: 22px;
+  }
+
+  .ui-metric-val {
+    word-break: break-word;
+  }
+}

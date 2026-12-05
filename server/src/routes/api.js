@@ -50,16 +50,22 @@ apiRouter.get('/whatsapp/status', (req, res) => {
 });
 
 apiRouter.post('/whatsapp/pair', async (req, res) => {
-  const { phoneNumber } = req.body;
+  const { phoneNumber, tier } = req.body;
   if (!phoneNumber) {
     return res.status(400).json({ error: 'Nomor telepon wajib diisi (contoh: 628123456789).' });
   }
   try {
-    const result = await whatsAppService.requestPairingCode(phoneNumber);
+    const result = await whatsAppService.requestPairingCode(phoneNumber, tier);
     res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(400).json({ error: err.message });
   }
+});
+
+apiRouter.post('/whatsapp/tier', (req, res) => {
+  const { tier } = req.body;
+  whatsAppService.setActiveTier(tier || 'ECONOMY');
+  res.json({ success: true, status: whatsAppService.getStatus() });
 });
 
 apiRouter.post('/whatsapp/reconnect', async (req, res) => {
@@ -116,6 +122,9 @@ apiRouter.post('/ai/model', (req, res) => {
 apiRouter.post('/license/verify', async (req, res) => {
   const { licenseKey } = req.body;
   const result = await verifyLicense(licenseKey);
+  if (result.valid && result.tier) {
+    whatsAppService.setActiveTier(result.tier);
+  }
   res.json(result);
 });
 
@@ -171,30 +180,3 @@ apiRouter.get('/stations', (req, res) => {
   res.json(INDONESIAN_STATIONS);
 });
 
-// Ingest / Test message endpoint (Simulates WhatsApp stream for verification)
-apiRouter.post('/test-feed', async (req, res) => {
-  const { text, sender, tier, clientId, modelKey } = req.body;
-  if (!text) return res.status(400).json({ error: 'Teks pesan kosong.' });
-
-  const parsed = await parseRailwayMessage(text, {
-    tier: tier || 'FREE',
-    clientKey: clientId || 'default-free',
-    modelKey: modelKey || null
-  });
-  const feedItem = {
-    id: `test-${Date.now()}`,
-    source: 'Simulasi Sensus Web',
-    sender: sender || 'Test Railfan',
-    timestamp: new Date().toISOString(),
-    rawText: text,
-    ...parsed
-  };
-
-  await saveSensusLog(feedItem);
-
-  if (whatsAppService.io) {
-    whatsAppService.io.emit('sensus:feed', feedItem);
-  }
-
-  res.json({ success: true, feed: feedItem, aiUsage: parsed?.ai_usage });
-});
